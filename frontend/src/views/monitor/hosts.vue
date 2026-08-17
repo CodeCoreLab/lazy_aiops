@@ -986,16 +986,16 @@ onBeforeUnmount(() => {
   padding: 10px;
   border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(10px);
+  background: var(--el-bg-color);
+
 }
 .layout-bar {
   margin-bottom: 12px;
   padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--el-bg-color);
   border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 14px;
-  backdrop-filter: blur(10px);
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1015,8 +1015,8 @@ onBeforeUnmount(() => {
   margin-top: 16px;
   border-radius: 16px;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(12px);
+  background: var(--el-bg-color);
+
   transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.2s ease;
 }
 .panel-card:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08); }

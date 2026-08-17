@@ -195,8 +195,8 @@ defineExpose({
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24);
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
+  background: var(--el-bg-color);
+
 }
 
 :deep(.command-palette-dialog .el-dialog__header) {
@@ -236,7 +236,7 @@ defineExpose({
 }
 
 .shortcut-tag {
-  background: rgba(241, 245, 249, 0.9);
+  background: var(--el-bg-color);
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   padding: 2px 8px;
@@ -311,7 +311,7 @@ defineExpose({
   gap: 16px;
   padding: 10px 20px;
   border-top: 1px solid rgba(226, 232, 240, 0.8);
-  background: rgba(248, 250, 252, 0.7);
+  background: var(--el-bg-color);
   font-size: 12px;
   color: #64748b;
 

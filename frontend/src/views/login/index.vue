@@ -416,11 +416,11 @@ onMounted(() => {
   border: 1px solid rgba(255, 255, 255, 0.42);
   border-radius: 999px;
   padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.42);
+  background: var(--el-bg-color);
   color: #0f172a;
   font: inherit;
   cursor: pointer;
-  backdrop-filter: blur(18px);
+
   box-shadow: 0 18px 48px rgba(104, 126, 156, 0.12);
 }
 
@@ -440,10 +440,10 @@ onMounted(() => {
   width: 100%;
   border-radius: 24px;
   border: 1px solid rgba(255, 255, 255, 0.34);
-  background: rgba(255, 255, 255, 0.52);
+  background: var(--el-bg-color);
   box-shadow: 0 40px 120px rgba(112, 130, 157, 0.18);
-  backdrop-filter: blur(26px) saturate(160%);
-  -webkit-backdrop-filter: blur(26px) saturate(160%);
+
+
 }
 
 :global(html[data-theme='dark'] .login-card) {

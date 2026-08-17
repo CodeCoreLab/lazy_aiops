@@ -5610,9 +5610,9 @@ onUnmounted(() => {
   margin: -4px -4px 12px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--el-bg-color);
   border: 1px solid #e8edf4;
-  backdrop-filter: blur(8px);
+
 }
 .drawer-actions {
   display: flex;
@@ -5630,7 +5630,7 @@ onUnmounted(() => {
 .manage-tabs :deep(.el-tabs__nav-wrap::after) { display: none; }
 .manage-tabs :deep(.el-tabs__content) {
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.65);
+  background: var(--el-bg-color);
   border: 1px solid rgba(15, 23, 42, 0.07);
   padding: 12px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
@@ -5642,9 +5642,9 @@ onUnmounted(() => {
   padding: 4px;
   border-radius: 999px;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(255, 255, 255, 0.68);
+  background: var(--el-bg-color);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 18px rgba(15, 23, 42, 0.08);
-  backdrop-filter: blur(12px);
+
 }
 .manage-tabs :deep(.el-tabs__active-bar) { display: none; }
 .manage-tabs :deep(.el-tabs__item) {
@@ -5658,7 +5658,7 @@ onUnmounted(() => {
 }
 .manage-tabs :deep(.el-tabs__item:hover) {
   color: #1f2937;
-  background: rgba(255, 255, 255, 0.66);
+  background: var(--el-bg-color);
 }
 .manage-tabs :deep(.el-tabs__item.is-active) {
   color: #0b1324;
@@ -5672,7 +5672,7 @@ onUnmounted(() => {
 .tab-toolbar :deep(.el-button) {
   border-radius: 999px;
   border-color: rgba(148, 163, 184, 0.32);
-  background: rgba(255, 255, 255, 0.78);
+  background: var(--el-bg-color);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 .tab-toolbar :deep(.el-button:hover) {

@@ -36,15 +36,15 @@
 
 .summary-item {
   padding: 12px;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-outline);
+  background: var(--el-bg-color);
+
+  border: 1px solid var(--tblr-border-color);
   border-radius: 14px;
   transition: all 0.2s ease;
 }
 
 .summary-item:hover {
-  background: var(--glass-bg-hover);
+  background: var(--tblr-tertiary-bg);
   transform: translateY(-2px);
 }
 
@@ -88,9 +88,9 @@
 }
 
 .workspace-content {
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-outline);
+  background: var(--el-bg-color);
+
+  border: 1px solid var(--tblr-border-color);
   border-radius: 14px;
   padding: 0;
   overflow: hidden;
@@ -101,7 +101,7 @@
   margin: 0;
   background: rgba(0, 0, 0, 0.02);
   padding: 0 16px;
-  border-bottom: 1px solid var(--glass-outline);
+  border-bottom: 1px solid var(--tblr-border-color);
 }
 
 .hub-tabs :deep(.el-tabs__item) {
