@@ -251,9 +251,9 @@ onUnmounted(() => {
   bottom: 32px;
   right: 32px;
   z-index: 1999;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: var(--tblr-primary);
   color: #fff;
-  border-radius: 28px;
+  border-radius: var(--tblr-border-radius-lg);
   padding: 10px 18px;
   display: flex;
   align-items: center;
@@ -465,7 +465,7 @@ onUnmounted(() => {
 }
 
 .user .msg-text {
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: var(--tblr-primary);
   color: #fff;
 }
 

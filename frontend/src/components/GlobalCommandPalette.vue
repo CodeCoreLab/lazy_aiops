@@ -192,7 +192,7 @@ defineExpose({
 
 <style scoped>
 :deep(.command-palette-dialog) {
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   overflow: hidden;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24);
   background: var(--el-bg-color);

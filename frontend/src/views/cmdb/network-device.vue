@@ -390,7 +390,7 @@ onMounted(fetchData)
 
 <style scoped>
 .page-card {
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
 }
 
 .page-header {

@@ -5563,9 +5563,9 @@ onUnmounted(() => {
 .docker-page-card {
   max-width: 100%;
   margin: 0 auto;
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   border: 1px solid #e8edf4;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  background: var(--el-bg-color);
 }
 .header-row {
   display: flex;
@@ -5663,7 +5663,7 @@ onUnmounted(() => {
 .manage-tabs :deep(.el-tabs__item.is-active) {
   color: #0b1324;
   font-weight: 600;
-  background: linear-gradient(180deg, #ffffff 0%, #f2f5fa 100%);
+  background: var(--el-bg-color);
   box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12);
 }
 .tab-toolbar { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -5700,7 +5700,7 @@ onUnmounted(() => {
 .terminal-title { font-weight: 600; flex: 1; }
 :deep(.docker-manage-drawer .el-drawer__body) {
   padding: 16px;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background: var(--el-bg-color);
 }
 :deep(.el-table th.el-table__cell) {
   background: #f8fafc;

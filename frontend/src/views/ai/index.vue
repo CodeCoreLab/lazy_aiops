@@ -1575,7 +1575,7 @@ onBeforeUnmount(() => {
 .chat-session-panel :deep(.el-card__body) { padding-top: 14px; }
 .session-item {
   border: 1px solid var(--el-border-color-light);
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   padding: 12px 14px;
   margin-bottom: 10px;
   cursor: pointer;
@@ -1593,7 +1593,7 @@ onBeforeUnmount(() => {
 .session-time { color: var(--el-text-color-secondary); font-size: 12px; margin-top: 8px; }
 .chat-area {
   border: 1px solid var(--el-border-color-light);
-  border-radius: 20px;
+  border-radius: 12px;
   padding: 12px;
   background: rgba(255, 255, 255, 0.32);
 }
@@ -1604,13 +1604,13 @@ onBeforeUnmount(() => {
 .msg-bubble {
   max-width: min(78%, 860px);
   padding: 14px 16px;
-  border-radius: 20px;
+  border-radius: 12px;
   border: 1px solid var(--el-border-color-light);
   background: rgba(255, 255, 255, 0.58);
   box-shadow: 0 10px 22px rgba(15, 23, 42, 0.06);
 }
 .role-user .msg-bubble {
-  background: linear-gradient(180deg, rgba(36, 146, 255, 0.18) 0%, rgba(36, 146, 255, 0.1) 100%);
+  background: var(--tblr-tertiary-bg);
   border-top-right-radius: 8px;
 }
 .role-ai .msg-bubble {
@@ -1645,7 +1645,7 @@ onBeforeUnmount(() => {
 .execution-plan-card {
   margin-top: 12px;
   padding: 12px;
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   border: 1px solid rgba(245, 158, 11, 0.28);
   background: rgba(245, 158, 11, 0.06);
 }
@@ -1730,7 +1730,7 @@ onBeforeUnmount(() => {
 .chat-input-shell {
   margin-top: 14px;
   padding: 14px;
-  border-radius: 20px;
+  border-radius: 12px;
   border: 1px solid var(--el-border-color-light);
   background: rgba(255, 255, 255, 0.44);
 }
@@ -1741,7 +1741,7 @@ onBeforeUnmount(() => {
 .context-pack-shell {
   margin-bottom: 10px;
   padding: 12px;
-  border-radius: 18px;
+  border-radius: 12px;
   border: 1px solid var(--el-border-color-light);
   background: rgba(59, 130, 246, 0.05);
 }
@@ -1758,7 +1758,7 @@ onBeforeUnmount(() => {
   gap: 10px;
 }
 .context-pack-card {
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   padding: 12px;
   border: 1px dashed rgba(59, 130, 246, 0.28);
   background: rgba(255, 255, 255, 0.72);
@@ -1800,7 +1800,7 @@ onBeforeUnmount(() => {
 }
 
 :global(html[data-theme='dark'] .role-user .msg-bubble) {
-  background: linear-gradient(180deg, rgba(36, 146, 255, 0.2) 0%, rgba(36, 146, 255, 0.12) 100%);
+  background: var(--tblr-tertiary-bg);
 }
 
 :global(html[data-theme='dark'] .tool-chip) {

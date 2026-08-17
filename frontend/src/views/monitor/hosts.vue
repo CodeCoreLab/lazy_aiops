@@ -960,9 +960,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .page-card {
   max-width: 100%; margin: 0;
-  border-radius: 20px;
+  border-radius: 12px;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  background: linear-gradient(180deg, #f8fbff 0%, #f6f8fc 100%);
+  background: var(--el-bg-color);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
 }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
@@ -1013,7 +1013,7 @@ onBeforeUnmount(() => {
 .summary-card:hover { transform: translateY(-2px); box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08); }
 .panel-card {
   margin-top: 16px;
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   border: 1px solid rgba(15, 23, 42, 0.08);
   background: var(--el-bg-color);
 
@@ -1036,7 +1036,7 @@ onBeforeUnmount(() => {
 .w-52 { width: 220px; }
 .w-40 { width: 140px; }
 :deep(.el-card) {
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   border: 1px solid rgba(15, 23, 42, 0.08);
   transition: box-shadow 0.24s ease;
 }

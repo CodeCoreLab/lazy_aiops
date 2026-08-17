@@ -508,8 +508,8 @@ onMounted(() => {
   width: 100%;
   height: 54px;
   border: none;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #2492ff 0%, #0a84ff 50%, #0071e3 100%);
+  border-radius: 12px;
+  background: var(--tblr-primary);
   font-weight: 700;
   letter-spacing: 0.02em;
   box-shadow: 0 16px 40px rgba(0, 113, 227, 0.26);
@@ -525,7 +525,7 @@ onMounted(() => {
 
 :deep(.login-form .el-input__wrapper) {
   min-height: 54px;
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   background: rgba(248, 250, 252, 0.86);
   box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.12);
   padding: 0 16px;

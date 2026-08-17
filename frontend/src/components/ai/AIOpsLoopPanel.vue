@@ -626,7 +626,7 @@ onMounted(async () => {
 <style scoped>
 .ops-layout { display: block; }
 .ops-card {
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
   border: 1px solid rgba(15, 23, 42, 0.08);
 }
 .ops-head {

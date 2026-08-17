@@ -124,7 +124,7 @@ const activeComponent = computed(() => {
 
 <style scoped>
 .asset-host-hub {
-  border-radius: 16px;
+  border-radius: var(--tblr-border-radius-lg);
 }
 
 .hub-panel {

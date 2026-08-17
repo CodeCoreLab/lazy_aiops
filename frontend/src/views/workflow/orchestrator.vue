@@ -651,7 +651,7 @@ onMounted(async () => {
 
 <style scoped>
 .page-card {
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .page-header {
