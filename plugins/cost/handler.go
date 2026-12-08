@@ -36,7 +36,12 @@ func (h *CostHandler) ListAccounts(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"code": 0, "data": accounts})
+	// 2026-12-08 修 AK/SK 泄漏：出参脱敏
+	red := make([]CloudAccount, 0, len(accounts))
+	for _, a := range accounts {
+		red = append(red, a.Redacted())
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": red})
 }
 
 // CreateAccount 创建账号
@@ -46,11 +51,20 @@ func (h *CostHandler) CreateAccount(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
 		return
 	}
+	// 2026-12-08: 密钥优先环境变量（不轮换，只改投放面）
+	if ak, sk := (CloudAccount{}).ResolveSecret(); ak != "" || sk != "" {
+		if ak != "" {
+			account.AccessKey = ak
+		}
+		if sk != "" {
+			account.SecretKey = sk
+		}
+	}
 	if err := h.db.Create(&account).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"code": 0, "data": account})
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": account.Redacted()})
 }
 
 // UpdateAccount 更新账号
@@ -70,17 +84,20 @@ func (h *CostHandler) UpdateAccount(c *gin.Context) {
 		"name":        req.Name,
 		"provider":    req.Provider,
 		"access_key":  req.AccessKey,
-		"secret_key":  req.SecretKey,
 		"region":      req.Region,
 		"description": req.Description,
 		"status":      req.Status,
+	}
+	// 2026-12-08: SecretKey json:"-" 不进 bind，走 env 解析；不轮换，仅在有值时更新
+	if _, sk := req.ResolveSecret(); sk != "" && sk != "***" {
+		updates["secret_key"] = sk
 	}
 	if err := h.db.Model(&account).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}
 	_ = h.db.First(&account, "id = ?", id)
-	c.JSON(http.StatusOK, gin.H{"code": 0, "data": account})
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": account.Redacted()})
 }
 
 // DeleteAccount 删除账号

@@ -1,21 +1,52 @@
 package cost
 
 import (
+	"os"
 	"time"
 
 	"github.com/lazyautoops/lazy-auto-ops/internal/core"
 )
 
 // CloudAccount 云账号
+// 2026-12-08 修 AK/SK 泄漏：SecretKey 改 json:"-" 永不序列化；AccessKey 出参脱敏。
+// 密钥优先从环境变量 LAO_COST_ACCESS_KEY / LAO_COST_SECRET_KEY 读取（不轮换，只改投放面）。
 type CloudAccount struct {
 	core.BaseModel
 	Name        string `json:"name" gorm:"size:100"`
 	Provider    string `json:"provider" gorm:"size:50"` // aliyun, tencent, aws, huawei
 	AccessKey   string `json:"access_key" gorm:"size:200"`
-	SecretKey   string `json:"secret_key" gorm:"size:500"`
+	SecretKey   string `json:"-" gorm:"size:500"` // 永不出 API
 	Region      string `json:"region" gorm:"size:100"`
 	Description string `json:"description" gorm:"size:500"`
 	Status      int    `json:"status" gorm:"default:1"`
+}
+
+// Redacted 返回脱敏副本供 API 输出：access_key 前 4 位 + ***，secret_key 恒 ***。
+func (a CloudAccount) Redacted() CloudAccount {
+	out := a
+	if out.AccessKey != "" {
+		ak := out.AccessKey
+		if len(ak) > 4 {
+			out.AccessKey = ak[:4] + "***"
+		} else {
+			out.AccessKey = "***"
+		}
+	}
+	out.SecretKey = "***"
+	return out
+}
+
+// ResolveSecret 优先环境变量，回退 DB 值（不轮换）。
+func (a CloudAccount) ResolveSecret() (accessKey, secretKey string) {
+	accessKey = os.Getenv("LAO_COST_ACCESS_KEY")
+	if accessKey == "" {
+		accessKey = a.AccessKey
+	}
+	secretKey = os.Getenv("LAO_COST_SECRET_KEY")
+	if secretKey == "" {
+		secretKey = a.SecretKey
+	}
+	return accessKey, secretKey
 }
 
 // CostRecord 费用记录
