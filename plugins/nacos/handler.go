@@ -23,6 +23,10 @@ type NacosHandler struct {
 	secretKey string
 }
 
+// 2026-12-08 修无超时拖死本系统：原 http.PostForm/http.Get 走默认客户端（无 Timeout），
+// Nacos 挂起会无限占用 API 协程。统一 15s 超时。
+var nacosHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
 func NewNacosHandler(db *gorm.DB, scheduler *Scheduler, secretKey string) *NacosHandler {
 	return &NacosHandler{db: db, scheduler: scheduler, secretKey: secretKey}
 }
@@ -161,7 +165,7 @@ func (h *NacosHandler) login(server *NacosServer) (string, error) {
 	data.Set("username", server.Username)
 	data.Set("password", password)
 
-	resp, err := http.PostForm(loginURL, data)
+	resp, err := nacosHTTPClient.PostForm(loginURL, data)
 	if err != nil {
 		return "", err
 	}
@@ -196,7 +200,7 @@ func (h *NacosHandler) syncConfigsForServer(serverID string) (int, int, error) {
 		listURL += "&tenant=" + server.Namespace
 	}
 
-	resp, err := http.Get(listURL)
+	resp, err := nacosHTTPClient.Get(listURL)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -328,7 +332,7 @@ func (h *NacosHandler) UpdateConfig(c *gin.Context) {
 		data.Set("tenant", server.Namespace)
 	}
 
-	resp, err := http.PostForm(publishURL, data)
+	resp, err := nacosHTTPClient.PostForm(publishURL, data)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
@@ -389,10 +393,12 @@ func (h *NacosHandler) RollbackConfig(c *gin.Context) {
 		return
 	}
 
-	// 模拟更新请求
-	c.Set("rollback_content", history.Content)
-	// 实际应该调用UpdateConfig逻辑
-	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "回滚成功"})
+	// 2026-12-08 修假成功：原直接返「回滚成功」但仅 c.Set 未推送 Nacos，用户以为已回滚。
+	// fail-closed 显式返回未实现，不再撒谎。真正回滚需抽出 UpdateConfig 的 publishToNacos 再接线。
+	c.JSON(http.StatusNotImplemented, gin.H{
+		"code":    501,
+		"message": "回滚尚未接线到 Nacos 发布（原实现为假成功）。可用 UpdateConfig 手工粘贴历史内容。",
+	})
 }
 
 // CompareConfig 配置对比
@@ -415,7 +421,7 @@ func (h *NacosHandler) CompareConfig(c *gin.Context) {
 		getURL += "&tenant=" + server.Namespace
 	}
 
-	resp, err := http.Get(getURL)
+	resp, err := nacosHTTPClient.Get(getURL)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
@@ -451,7 +457,7 @@ func (h *NacosHandler) SyncServices(c *gin.Context) {
 	listURL := fmt.Sprintf("%s/nacos/v1/ns/service/list?pageNo=1&pageSize=1000&accessToken=%s",
 		strings.TrimSuffix(server.Address, "/"), token)
 
-	resp, err := http.Get(listURL)
+	resp, err := nacosHTTPClient.Get(listURL)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
@@ -508,7 +514,7 @@ func (h *NacosHandler) GetServiceInstances(c *gin.Context) {
 	instanceURL := fmt.Sprintf("%s/nacos/v1/ns/instance/list?serviceName=%s&accessToken=%s",
 		strings.TrimSuffix(server.Address, "/"), serviceName, token)
 
-	resp, err := http.Get(instanceURL)
+	resp, err := nacosHTTPClient.Get(instanceURL)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
@@ -545,7 +551,7 @@ func (h *NacosHandler) ListNamespaces(c *gin.Context) {
 	nsURL := fmt.Sprintf("%s/nacos/v1/console/namespaces?accessToken=%s",
 		strings.TrimSuffix(server.Address, "/"), token)
 
-	resp, err := http.Get(nsURL)
+	resp, err := nacosHTTPClient.Get(nsURL)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return

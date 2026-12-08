@@ -253,7 +253,9 @@ func (e *Engine) executeShell(ctx *ExecutionContext, node *Node) (interface{}, e
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	done := make(chan error)
+	// 2026-12-08 修 goroutine 泄漏：原无缓冲 channel 在超时分支 Kill+return 后
+	// 无人读 done，发送方永久阻塞。缓冲 1 使 Run 返回后发送即完成，不再泄漏。
+	done := make(chan error, 1)
 	go func() {
 		done <- cmd.Run()
 	}()

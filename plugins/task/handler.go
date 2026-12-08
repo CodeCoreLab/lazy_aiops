@@ -119,6 +119,11 @@ func (h *TaskHandler) Update(c *gin.Context) {
 		updates["cron"] = *req.Cron
 	}
 	if req.Timeout != nil {
+		// 2026-12-08 修 Timeout=0 立即过期：拒绝非正值，避免调度侧 deadline 瞬时到点。
+		if *req.Timeout <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "timeout 必须为正整数（秒）"})
+			return
+		}
 		updates["timeout"] = *req.Timeout
 	}
 	if req.Enabled != nil {

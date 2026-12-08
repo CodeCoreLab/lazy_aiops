@@ -157,7 +157,10 @@ func (s *Scheduler) RemoveTask(taskID string) {
 // executeTask 执行任务
 func (s *Scheduler) executeTask(task Task) {
 	log.Printf("[Task Scheduler] Enqueue task: %s", task.Name)
-	s.enqueueTask(task, "scheduler")
+	if _, err := s.enqueueTask(task, "scheduler"); err != nil {
+		// P1-56：入队失败必须显式记录，不能静默丢弃（否则定时任务不执行且不可见）
+		log.Printf("[Task Scheduler] Enqueue task %s failed: %v", task.Name, err)
+	}
 }
 
 // runTask 运行任务
@@ -191,7 +194,16 @@ func (s *Scheduler) enqueueTask(task Task, executor string) (*TaskExecution, err
 	case s.queue <- taskRunRequest{task: task, executor: executor, execID: execution.ID}:
 		return &execution, nil
 	default:
-		return &execution, fmt.Errorf("任务队列已满")
+		// P1-56：入队失败时把执行记录置为失败并写 error，
+		// 避免记录永远停留 status=0（运行中）形成孤儿执行记录
+		errMsg := "任务队列已满"
+		now := time.Now()
+		s.db.Model(&TaskExecution{}).Where("id = ?", execution.ID).Updates(map[string]interface{}{
+			"status": 2,
+			"error":  errMsg,
+			"end_at": now,
+		})
+		return &execution, fmt.Errorf("%s", errMsg)
 	}
 }
 
@@ -221,7 +233,12 @@ func (s *Scheduler) runExecution(task Task, executor, execID string) {
 	now := time.Now()
 	s.db.Model(&Task{}).Where("id = ?", task.ID).Update("last_run_at", now)
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(task.Timeout)*time.Second)
+	// 2026-12-08 修 Timeout=0 立即过期：0/负值时上下文 deadline 即时到点，任务必失败。
+	timeoutSec := task.Timeout
+	if timeoutSec <= 0 {
+		timeoutSec = 300
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSec)*time.Second)
 	defer cancel()
 
 	output, err := s.runTask(ctx, task)

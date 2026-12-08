@@ -22,7 +22,9 @@ services:
       - LAO_ALLOW_INSECURE_BOOTSTRAP=${LAO_ALLOW_INSECURE_BOOTSTRAP:-false}
       - LAO_BOOTSTRAP_ADMIN_PASSWORD=${LAO_BOOTSTRAP_ADMIN_PASSWORD:-}
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      # 2026-12-08 修假探针：Dockerfile 只装 curl 无 wget（bookworm-slim），原 wget 恒失败；
+      # 改用 /readyz（真正 ping DB）而非 /health（恒 200）。
+      test: ["CMD", "curl", "-f", "http://localhost:8080/readyz"]
       interval: 30s
       timeout: 10s
       retries: 3

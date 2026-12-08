@@ -22,6 +22,28 @@ func NewSender() *Sender {
 	return &Sender{}
 }
 
+// httpClient 统一带超时的 HTTP 客户端（P1-58：默认 http.Post 无超时，
+// webhook 挂起会长期占用调用方协程）
+var httpClient = &http.Client{Timeout: 15 * time.Second}
+
+// postJSONWithRetry 带指数退避重试的 POST（最多 3 次，退避 1s/2s/4s）
+func postJSONWithRetry(url string, jsonData []byte) (*http.Response, error) {
+	var lastErr error
+	backoff := time.Second
+	for attempt := 1; attempt <= 3; attempt++ {
+		resp, err := httpClient.Post(url, "application/json", bytes.NewBuffer(jsonData))
+		if err == nil {
+			return resp, nil
+		}
+		lastErr = err
+		if attempt < 3 {
+			time.Sleep(backoff)
+			backoff *= 2
+		}
+	}
+	return nil, fmt.Errorf("3 次尝试均失败: %w", lastErr)
+}
+
 // Send 发送通知
 func (s *Sender) Send(channel *NotifyChannel, title, content, receiver string) error {
 	switch channel.Type {
@@ -49,7 +71,7 @@ func (s *Sender) sendWebhook(channel *NotifyChannel, title, content string) erro
 	}
 
 	jsonData, _ := json.Marshal(payload)
-	resp, err := http.Post(channel.Webhook, "application/json", bytes.NewBuffer(jsonData))
+	resp, err := postJSONWithRetry(channel.Webhook, jsonData)
 	if err != nil {
 		return err
 	}
@@ -99,17 +121,25 @@ func (s *Sender) sendFeishu(channel *NotifyChannel, title, content string) error
 	}
 
 	jsonData, _ := json.Marshal(payload)
-	resp, err := http.Post(channel.Webhook, "application/json", bytes.NewBuffer(jsonData))
+	resp, err := postJSONWithRetry(channel.Webhook, jsonData)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 
+	// 2026-12-08 修假成功：原 Decode 返回值被忽略，网关 HTML 错误页/空 body
+	// 会因 Code 零值 0 被当成功；飞书分支原也不看 HTTP 状态码。
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("飞书返回 HTTP %d: %s", resp.StatusCode, string(body))
+	}
 	var result struct {
 		Code int    `json:"code"`
 		Msg  string `json:"msg"`
 	}
-	json.NewDecoder(resp.Body).Decode(&result)
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return fmt.Errorf("飞书响应解析失败: %w", err)
+	}
 
 	if result.Code != 0 {
 		return fmt.Errorf("飞书发送失败: %s", result.Msg)
@@ -140,17 +170,24 @@ func (s *Sender) sendDingTalk(channel *NotifyChannel, title, content string) err
 	}
 
 	jsonData, _ := json.Marshal(payload)
-	resp, err := http.Post(webhookURL, "application/json", bytes.NewBuffer(jsonData))
+	resp, err := postJSONWithRetry(webhookURL, jsonData)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 
+	// 2026-12-08 修假成功：Decode 错误被忽略致零值=成功
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("钉钉返回 HTTP %d: %s", resp.StatusCode, string(body))
+	}
 	var result struct {
 		ErrCode int    `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
 	}
-	json.NewDecoder(resp.Body).Decode(&result)
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return fmt.Errorf("钉钉响应解析失败: %w", err)
+	}
 
 	if result.ErrCode != 0 {
 		return fmt.Errorf("钉钉发送失败: %s", result.ErrMsg)
@@ -168,17 +205,24 @@ func (s *Sender) sendWeCom(channel *NotifyChannel, title, content string) error 
 	}
 
 	jsonData, _ := json.Marshal(payload)
-	resp, err := http.Post(channel.Webhook, "application/json", bytes.NewBuffer(jsonData))
+	resp, err := postJSONWithRetry(channel.Webhook, jsonData)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 
+	// 2026-12-08 修假成功：Decode 错误被忽略致零值=成功
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("企业微信返回 HTTP %d: %s", resp.StatusCode, string(body))
+	}
 	var result struct {
 		ErrCode int    `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
 	}
-	json.NewDecoder(resp.Body).Decode(&result)
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return fmt.Errorf("企业微信响应解析失败: %w", err)
+	}
 
 	if result.ErrCode != 0 {
 		return fmt.Errorf("企业微信发送失败: %s", result.ErrMsg)

@@ -927,7 +927,10 @@ func (h *CICDHandler) pollBuildStatus(execution *CICDExecution, pipeline *CICDPi
 		case "gitlab":
 			status, logs = h.getGitLabStatus(pipeline, execution.RemoteBuildID)
 		default:
-			status = 1
+			// 2026-12-08 修假成功：argocd/github 等不支持轮询时不能标成功(1)，
+			// 否则 handleExecutionFinished 会自动完成关联工单。fail-closed 标失败(2)。
+			status = 2
+			logs = fmt.Sprintf("provider %q 不支持状态轮询，结果未知（fail-closed）", pipeline.Provider)
 		}
 
 		now := time.Now()
@@ -950,6 +953,19 @@ func (h *CICDHandler) pollBuildStatus(execution *CICDExecution, pipeline *CICDPi
 			return
 		}
 	}
+	// 2026-12-08 修失败不告：1 小时轮询耗尽后原直接返回，执行永久悬挂 status=0。
+	timeoutAt := time.Now()
+	execution.Status = 2
+	execution.Logs = "状态轮询超时（1 小时），结果未知"
+	execution.FinishedAt = &timeoutAt
+	execution.Duration = int(timeoutAt.Sub(execution.StartedAt).Seconds())
+	h.db.Model(execution).Updates(map[string]interface{}{
+		"status":      execution.Status,
+		"logs":        execution.Logs,
+		"finished_at": timeoutAt,
+		"duration":    execution.Duration,
+	})
+	h.handleExecutionFinished(execution, pipeline)
 }
 
 func (h *CICDHandler) handleExecutionFinished(execution *CICDExecution, pipeline *CICDPipeline) {

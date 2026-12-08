@@ -64,9 +64,17 @@ func (s *Scheduler) addJob(schedule CICDSchedule) {
 		s.runSchedule(schedule.ID)
 	})
 	if err != nil {
+		// 2026-12-08 修到点不跑：原静默 return，非法 cron 创建成功但永不注册。
+		// 留痕并清空 next_run_at，让 UI 可见该调度未生效。
+		s.db.Model(&schedule).Updates(map[string]interface{}{
+			"next_run_at": nil,
+			"last_status": "cron 注册失败: " + err.Error(),
+		})
 		return
 	}
+	s.mu.Lock()
 	s.jobs[schedule.ID] = entryID
+	s.mu.Unlock()
 
 	// 更新下次执行时间
 	entry := s.cron.Entry(entryID)
@@ -91,21 +99,34 @@ func (s *Scheduler) runSchedule(scheduleID string) {
 	}
 
 	// 触发构建
+	triggerOK := false
 	if pipeline.RequireApproval {
-		_, _ = s.handler.createApprovalWorkOrder(&pipeline, params, "定时任务触发审批", "schedule", "scheduler", "")
+		if wo, werr := s.handler.createApprovalWorkOrder(&pipeline, params, "定时任务触发审批", "schedule", "scheduler", ""); werr == nil && wo != nil {
+			triggerOK = true
+		}
 	} else {
-		execution, _ := s.handler.triggerBuild(&pipeline, params, "schedule", "scheduler", "")
-		if execution != nil {
+		execution, terr := s.handler.triggerBuild(&pipeline, params, "schedule", "scheduler", "")
+		if terr == nil && execution != nil {
 			s.handler.sendExecutionNotify(&pipeline, execution, "流水线已触发", "定时任务已触发流水线执行")
+			triggerOK = true
 		}
 	}
 
-	// 更新执行时间
+	// 2026-12-08 修跑了不记：原无条件 Update last_run_at，触发失败也记成功时间。
 	now := time.Now()
-	s.db.Model(&schedule).Update("last_run_at", now)
+	if triggerOK {
+		s.db.Model(&schedule).Update("last_run_at", now)
+	} else {
+		s.db.Model(&schedule).Updates(map[string]interface{}{
+			"last_status": "定时触发失败: " + now.Format(time.RFC3339),
+		})
+	}
 
 	// 更新下次执行时间
-	if entryID, ok := s.jobs[scheduleID]; ok {
+	s.mu.RLock()
+	entryID, ok := s.jobs[scheduleID]
+	s.mu.RUnlock()
+	if ok {
 		entry := s.cron.Entry(entryID)
 		s.db.Model(&schedule).Update("next_run_at", entry.Next)
 	}
