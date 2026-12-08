@@ -1,10 +1,14 @@
 package workflow
 
 import (
+	"log"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"github.com/lazyautoops/lazy-auto-ops/internal/core"
 	"github.com/lazyautoops/lazy-auto-ops/pkg/plugin"
 	notifyplugin "github.com/lazyautoops/lazy-auto-ops/plugins/notify"
+	"github.com/robfig/cron/v3"
 )
 
 func init() {
@@ -14,9 +18,11 @@ func init() {
 }
 
 type WorkflowPlugin struct {
-	core   *core.Core
-	cfg    map[string]interface{}
-	engine *Engine
+	core    *core.Core
+	cfg     map[string]interface{}
+	engine  *Engine
+	cron    *cron.Cron
+	cronIDs map[string]cron.EntryID
 }
 
 func (p *WorkflowPlugin) Name() string    { return "workflow" }
@@ -29,15 +35,69 @@ func (p *WorkflowPlugin) Init(c *core.Core, cfg map[string]interface{}) error {
 	p.core = c
 	p.cfg = cfg
 	p.engine = NewEngine(c.DB)
+	p.cron = cron.New()
+	p.cronIDs = make(map[string]cron.EntryID)
 	return nil
 }
 
+// Start 2026-12-08 修「到点不跑」：原 trigger=schedule + cron_expr 可写入但全仓无注册。
+// 现启动时扫描 trigger=schedule 的工作流并注册 cron，到点自动 Execute。
 func (p *WorkflowPlugin) Start() error {
 	p.initBuiltinTemplates()
+	p.registerScheduled()
+	p.cron.Start()
 	return nil
 }
 
-func (p *WorkflowPlugin) Stop() error { return nil }
+func (p *WorkflowPlugin) registerScheduled() {
+	db := p.core.GetDB()
+	if db == nil {
+		return
+	}
+	var wfs []Workflow
+	if err := db.Where("trigger = ? AND cron_expr <> '' AND status = 1", "schedule").Find(&wfs).Error; err != nil {
+		log.Printf("[workflow-cron] 扫描定时工作流失败: %v", err)
+		return
+	}
+	for i := range wfs {
+		wf := wfs[i]
+		wfID := wf.ID
+		expr := wf.CronExpr
+		entryID, err := p.cron.AddFunc(expr, func() {
+			p.triggerScheduled(wfID)
+		})
+		if err != nil {
+			log.Printf("[workflow-cron] 工作流 %s cron=%q 注册失败: %v", wf.Name, expr, err)
+			continue
+		}
+		p.cronIDs[wfID] = entryID
+		log.Printf("[workflow-cron] 工作流 %s cron=%q 已注册", wf.Name, expr)
+	}
+}
+
+func (p *WorkflowPlugin) triggerScheduled(workflowID string) {
+	db := p.core.GetDB()
+	if db == nil {
+		return
+	}
+	var wf Workflow
+	if err := db.First(&wf, "id = ?", workflowID).Error; err != nil {
+		return
+	}
+	if wf.Status != 1 {
+		return
+	}
+	if _, err := p.engine.Execute(&wf, map[string]interface{}{}, "schedule"); err != nil {
+		log.Printf("[workflow-cron] 工作流 %s 定时执行失败: %v", wf.Name, err)
+	}
+}
+
+func (p *WorkflowPlugin) Stop() error {
+	if p.cron != nil {
+		p.cron.Stop()
+	}
+	return nil
+}
 
 func (p *WorkflowPlugin) Migrate() error {
 	return p.core.DB.AutoMigrate(&Workflow{}, &WorkflowExecution{}, &WorkflowNodeExecution{}, &WorkflowTemplate{})
