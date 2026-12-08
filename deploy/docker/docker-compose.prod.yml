@@ -25,25 +25,9 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  redis:
-    image: redis:7-alpine
-    container_name: lazy-auto-ops-redis
-    restart: always
-    command: redis-server --requirepass ${REDIS_PASSWORD}
-    volumes:
-      - redis-data:/data
-    networks:
-      - lazy-auto-ops-net
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+  # 2026-12-08 删悬空依赖：Go 侧零 redis 引用（go.mod/代码无 redis 客户端），
+  # 但 depends_on 硬依赖 redis 健康检查，多占资源且是部署失败点。
+  # redis 服务已移除；如将来需要缓存再引入。
 
   lazy-auto-ops:
     build:
@@ -67,8 +51,6 @@ services:
       - lazy-auto-ops-net
     depends_on:
       mysql:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     healthcheck:
       # 2026-12-08 修假探针：镜像只装 curl 无 wget；/readyz 才 ping DB。
@@ -108,4 +90,3 @@ networks:
 
 volumes:
   mysql-data:
-  redis-data:

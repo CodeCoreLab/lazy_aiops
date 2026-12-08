@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/lazyautoops/lazy-auto-ops/internal/core"
+	"github.com/lazyautoops/lazy-auto-ops/internal/security"
 	"golang.org/x/crypto/ssh"
 	"gorm.io/gorm"
 )
@@ -29,9 +30,10 @@ var upgrader = websocket.Upgrader{
 }
 
 type TerminalHandler struct {
-	db       *gorm.DB
-	auth     *core.AuthService
-	sessions sync.Map // sessionID -> *SSHSession
+	db        *gorm.DB
+	auth      *core.AuthService
+	secretKey string // 凭据加密密钥（与 cmdb 一致取 Config.JWT.Secret）
+	sessions  sync.Map // sessionID -> *SSHSession
 }
 
 type SSHSession struct {
@@ -44,6 +46,7 @@ type SSHSession struct {
 	Conn                *websocket.Conn
 	ConnMu              sync.Mutex
 	Recording           []RecordItem
+	RecordingMu         sync.Mutex
 	StartTime           time.Time
 	JumpSessionID       string
 	JumpAuditResolved   bool
@@ -185,8 +188,8 @@ type jumpRuleHit struct {
 	Pattern  string `json:"pattern"`
 }
 
-func NewTerminalHandler(db *gorm.DB, auth *core.AuthService) *TerminalHandler {
-	return &TerminalHandler{db: db, auth: auth}
+func NewTerminalHandler(db *gorm.DB, auth *core.AuthService, secretKey string) *TerminalHandler {
+	return &TerminalHandler{db: db, auth: auth, secretKey: secretKey}
 }
 
 func normalizeConnectPayload(req *terminalConnectPayload) error {
@@ -336,7 +339,7 @@ func (h *TerminalHandler) CreateSession(c *gin.Context) {
 		return
 	}
 
-	// 创建会话记录
+	// 创建会话记录（F-20261201：凭据加密存储，不落明文库）
 	session := TerminalSession{
 		HostID:     req.HostID,
 		Host:       req.Host,
@@ -347,6 +350,10 @@ func (h *TerminalHandler) CreateSession(c *gin.Context) {
 		UserID:     c.GetString("user_id"),
 		Operator:   c.GetString("username"),
 		Status:     0, // 待连接
+	}
+	if err := EncryptSessionSecrets(h.secretKey, &session); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "凭据加密失败"})
+		return
 	}
 	if err := h.db.Create(&session).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
@@ -401,10 +408,21 @@ func (h *TerminalHandler) UpdateSession(c *gin.Context) {
 	}
 
 	if password := strings.TrimSpace(req.Password); password != "" {
-		updates["password"] = password
+		// F-20261201：凭据加密存储
+		enc, encErr := security.Encrypt(h.secretKey, scopeSessionPassword, password)
+		if encErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "凭据加密失败"})
+			return
+		}
+		updates["password"] = enc
 	}
 	if keyAuth := strings.TrimSpace(req.KeyAuth); keyAuth != "" {
-		updates["private_key"] = keyAuth
+		enc, encErr := security.Encrypt(h.secretKey, scopeSessionPrivateKey, keyAuth)
+		if encErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "凭据加密失败"})
+			return
+		}
+		updates["private_key"] = enc
 	}
 
 	if err := h.db.Model(&session).Updates(updates).Error; err != nil {
@@ -596,6 +614,10 @@ func (h *TerminalHandler) HandleWebSocket(c *gin.Context) {
 }
 
 func (h *TerminalHandler) connectSSH(session *TerminalSession) (*SSHSession, error) {
+	// F-20261201：使用前解密凭据（旧明文/内存明文直通）
+	if err := DecryptSessionSecrets(h.secretKey, session); err != nil {
+		return nil, err
+	}
 	var authMethods []ssh.AuthMethod
 
 	// 密码认证
@@ -722,9 +744,13 @@ func (h *TerminalHandler) handleWSMessages(sshSess *SSHSession, session *Termina
 		}
 		h.db.Model(session).Updates(updates)
 
-		// 保存录像
-		if len(sshSess.Recording) > 0 {
-			recordData, _ := json.Marshal(sshSess.Recording)
+		// 保存录像（2026-12-08 修并发竞态：三方 goroutine append + 本处读，原裸奔）
+		sshSess.RecordingMu.Lock()
+		recSnapshot := make([]RecordItem, len(sshSess.Recording))
+		copy(recSnapshot, sshSess.Recording)
+		sshSess.RecordingMu.Unlock()
+		if len(recSnapshot) > 0 {
+			recordData, _ := json.Marshal(recSnapshot)
 			record := TerminalRecord{
 				SessionID: session.ID,
 				Host:      session.Host,
@@ -800,12 +826,14 @@ func (h *TerminalHandler) handleWSMessages(sshSess *SSHSession, session *Termina
 			return
 		}
 
-		// 记录输入
+		// 记录输入（2026-12-08 修并发竞态：加 RecordingMu）
+		sshSess.RecordingMu.Lock()
 		sshSess.Recording = append(sshSess.Recording, RecordItem{
 			Time:    time.Since(sshSess.StartTime).Milliseconds(),
 			Type:    "input",
 			Content: string(message),
 		})
+		sshSess.RecordingMu.Unlock()
 	}
 }
 
@@ -820,11 +848,13 @@ func (h *TerminalHandler) streamSSHOutput(sshSess *SSHSession, stream io.Reader,
 			data := append([]byte(nil), buf[:n]...)
 			sshSess.appendOutputTail(string(data))
 			_ = h.writeWSMessage(sshSess, websocket.BinaryMessage, data)
+			sshSess.RecordingMu.Lock()
 			sshSess.Recording = append(sshSess.Recording, RecordItem{
 				Time:    time.Since(sshSess.StartTime).Milliseconds(),
 				Type:    "output",
 				Content: string(data),
 			})
+			sshSess.RecordingMu.Unlock()
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {

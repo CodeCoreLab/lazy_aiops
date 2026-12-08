@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,10 +83,23 @@ func AuthMiddleware(auth *core.AuthService) gin.HandlerFunc {
 		}
 
 		// Sliding expiration: if token is close to expiry (less than half duration, e.g. 12 hours remaining for 24h expire), renew it
+		// 2026-12-08 修鉴权失效：原用 claims.RoleCode 重签不回库，降权/禁用对活跃会话永不生效。
+		// 续期前回库校验 Status/Role，且以库内 RoleCode 重签。
+		freshRole := claims.RoleCode
+		freshForce := claims.ForcePasswordChange
 		if claims.ExpiresAt != nil {
 			remaining := time.Until(claims.ExpiresAt.Time)
 			if remaining < 12*time.Hour {
-				newToken, _, err := auth.GenerateToken(claims.UserID, claims.Username, claims.RoleCode, claims.ForcePasswordChange)
+				if u, uerr := auth.GetUserByID(claims.UserID); uerr != nil || u == nil || u.Status != 1 {
+					// fail-closed：用户不存在/已禁用 → 直接拒绝，不再续期
+					c.JSON(401, gin.H{"code": 401, "message": "用户已被禁用或不存在"})
+					c.Abort()
+					return
+				}
+				if u.Role != nil && u.Role.Code != "" {
+					freshRole = u.Role.Code
+				}
+				newToken, _, err := auth.GenerateToken(claims.UserID, claims.Username, freshRole, freshForce)
 				if err == nil {
 					c.Header("X-Refresh-Token", newToken)
 					c.Header("Access-Control-Expose-Headers", "X-Refresh-Token")
@@ -93,11 +107,11 @@ func AuthMiddleware(auth *core.AuthService) gin.HandlerFunc {
 			}
 		}
 
-		// 将用户信息存入上下文
+		// 将用户信息存入上下文（role 用续期窗口内刷新过的值）
 		c.Set("user_id", claims.UserID)
 		c.Set("username", claims.Username)
-		c.Set("role_code", claims.RoleCode)
-		c.Set("force_password_change", claims.ForcePasswordChange)
+		c.Set("role_code", freshRole)
+		c.Set("force_password_change", freshForce)
 		c.Next()
 	}
 }
@@ -240,6 +254,14 @@ func RBACMiddleware(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// sensitiveFieldRe 匹配 JSON 中的凭据字段（password/token/key/secret 等）及其值
+var sensitiveFieldRe = regexp.MustCompile(`(?i)("(?:[^"\\]|\\.)*(?:password|passwd|token|secret|api_?key|access_key|private_key|key_auth|authorization|credential)(?:[^"\\]|\\.)*"\s*:\s*")((?:[^"\\]|\\.)*)(")`)
+
+// maskSensitiveFields 将 payload 中敏感字段值替换为 ***，防止凭据进入操作日志
+func maskSensitiveFields(payload string) string {
+	return sensitiveFieldRe.ReplaceAllString(payload, "${1}***${3}")
+}
+
 // OperationLogMiddleware 操作日志中间件
 func OperationLogMiddleware(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -269,11 +291,12 @@ func OperationLogMiddleware(db *gorm.DB) gin.HandlerFunc {
 		module, action := parseModuleAction(c)
 		detail := c.Request.Method + " " + c.Request.URL.Path
 		if payload != "" {
-			detail += "\nPayload: " + payload
+			// F-20261201 修复：凭据脱敏，password/token/key 等字段值替换为 ***
+			detail += "\nPayload: " + maskSensitiveFields(payload)
 		}
 		if diff, ok := c.Get("audit_diff"); ok {
 			if diffStr, ok := diff.(string); ok && diffStr != "" {
-				detail += "\nDiff: " + diffStr
+				detail += "\nDiff: " + maskSensitiveFields(diffStr)
 			}
 		}
 

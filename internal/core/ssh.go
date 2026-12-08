@@ -54,26 +54,25 @@ func init() {
 func (s *SSHClient) getPooledClient() (*ssh.Client, error) {
 	addr := fmt.Sprintf("%s:%d", s.Host, s.Port)
 
-	poolMu.RLock()
+	// 2026-12-08 修 TOCTOU + RLock 内写 lastUsed：
+	// 原 RLock 期间写 lastUsed（数据竞争）；死连接 delete 时 RUnlock→Lock 窗口
+	// 可能误删他人新建连接。改为整段 Lock + 删除前重校验指针。
+	poolMu.Lock()
 	if pConn, ok := clientMap[addr]; ok {
-		// Quick check if connection is still alive
 		_, _, err := pConn.client.SendRequest("keepalive@openssh.com", true, nil)
 		if err == nil {
 			log.Printf("[SSH Pool] Reusing connection to %s", addr)
 			pConn.lastUsed = time.Now()
-			poolMu.RUnlock()
+			poolMu.Unlock()
 			return pConn.client, nil
 		}
-		// Connection dead, close and delete
 		pConn.client.Close()
-		poolMu.RUnlock()
-
-		poolMu.Lock()
-		delete(clientMap, addr)
-		poolMu.Unlock()
-	} else {
-		poolMu.RUnlock()
+		// 仅当 map 里仍是本实例时删除，防 TOCTOU 误删新连接
+		if cur, ok2 := clientMap[addr]; ok2 && cur == pConn {
+			delete(clientMap, addr)
+		}
 	}
+	poolMu.Unlock()
 
 	config := &ssh.ClientConfig{
 		User: s.Username,
