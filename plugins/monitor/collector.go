@@ -707,6 +707,7 @@ func (c *Collector) getNetworkDarwin() (NetworkMetrics, error) {
 	// 与真实流量无关。改为返回零值 + 明确错误，调用方按"未采集"处理，
 	// 不再把假值写进 agent_heartbeats。真实实现需走 nettop/ PF 接口，待补。
 	return NetworkMetrics{}, fmt.Errorf("getNetworkDarwin not implemented (was returning fake data)")
+}
 
 // saveMetrics 保存指标到数据库
 func (c *Collector) saveMetrics(metrics *SystemMetrics) {
