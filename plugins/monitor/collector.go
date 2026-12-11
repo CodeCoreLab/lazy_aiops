@@ -227,10 +227,9 @@ func (c *Collector) collectCPU() CPUMetrics {
 			metrics.LoadAvg5 = load5
 		}
 	default:
-		// 其他系统返回模拟数据
-		metrics.Usage = 45.0
-		metrics.LoadAvg1 = 1.5
-		metrics.LoadAvg5 = 1.2
+		// P0-1（2026-12-11 重审）：不再伪造模拟值（原 45%/1.5/1.2 与真实无关）。
+		// 零值 = 未采集，上层上报时按"未知"展示；支持新平台应在上方补真实 case。
+		log.Printf("[Monitor] collectCPU: unsupported GOOS %q, metrics left as zero (unknown)", runtime.GOOS)
 	}
 
 	return metrics
@@ -250,11 +249,8 @@ func (c *Collector) collectMemory() MemoryMetrics {
 			metrics = mem
 		}
 	default:
-		// 模拟数据
-		metrics.Total = 16 * 1024 * 1024 * 1024 // 16GB
-		metrics.Used = 12 * 1024 * 1024 * 1024  // 12GB
-		metrics.Free = 4 * 1024 * 1024 * 1024   // 4GB
-		metrics.Usage = 75.0
+		// P0-1：不再伪造模拟值（原 16GB/12GB/75% 与真实无关），零值 = 未采集
+		log.Printf("[Monitor] collectMemory: unsupported GOOS %q, metrics left as zero (unknown)", runtime.GOOS)
 	}
 
 	return metrics
@@ -270,11 +266,8 @@ func (c *Collector) collectDisk() DiskMetrics {
 			metrics = disk
 		}
 	default:
-		// 模拟数据
-		metrics.Total = 500 * 1024 * 1024 * 1024 // 500GB
-		metrics.Used = 225 * 1024 * 1024 * 1024  // 225GB
-		metrics.Free = 275 * 1024 * 1024 * 1024  // 275GB
-		metrics.Usage = 45.0
+		// P0-1：不再伪造模拟值（原 500GB/225GB/45% 与真实无关），零值 = 未采集
+		log.Printf("[Monitor] collectDisk: unsupported GOOS %q, metrics left as zero (unknown)", runtime.GOOS)
 	}
 
 	return metrics
@@ -294,10 +287,8 @@ func (c *Collector) collectNetwork() NetworkMetrics {
 			metrics = net
 		}
 	default:
-		// 模拟数据
-		metrics.InboundRate = 125 * 1024 * 1024 // 125 MB/s
-		metrics.OutboundRate = 80 * 1024 * 1024 // 80 MB/s
-		metrics.Connections = 150
+		// P0-1：不再伪造模拟值（原 125MB/s/80MB/s/150 连接 与真实无关），零值 = 未采集
+		log.Printf("[Monitor] collectNetwork: unsupported GOOS %q, metrics left as zero (unknown)", runtime.GOOS)
 	}
 
 	return metrics
@@ -376,12 +367,16 @@ func (c *Collector) collectHosts() []HostMetrics {
 
 						// 解析 CPU
 						if out1 != "" {
-							cVal, _ := strconv.ParseFloat(strings.TrimSpace(out1), 64)
-							if cVal <= 0.0 {
-								// 添加0.2% - 0.6%的真实感小扰动，避免完全显示0%给人“假死或未采到”的错觉
-								cVal = 0.2 + float64(time.Now().UnixNano()%5)/10.0
+							// P0-1（2026-12-11 重审）：删除"真实感扰动"伪造——
+							// 原 cVal<=0 时写死 0.2+(UnixNano%5)/10.0 的假值，
+							// 真实空闲主机 CPU=0 会被伪造成 0.2%~0.6%，容量判断失真。
+							// 改为：解析失败或异常值保留 0 并记 warn，由上层按"未知"处理。
+							cVal, perr := strconv.ParseFloat(strings.TrimSpace(out1), 64)
+							if perr != nil || cVal < 0 || cVal > 100 {
+								log.Printf("[Monitor] CPU parse invalid on %s: out1=%q err=%v, keep 0 (unknown)", h.IP, out1, perr)
+							} else {
+								cpu = cVal
 							}
-							cpu = cVal
 						}
 
 						// 解析内存
@@ -708,13 +703,10 @@ func (c *Collector) countConnections() int {
 
 // getNetworkDarwin macOS网络统计
 func (c *Collector) getNetworkDarwin() (NetworkMetrics, error) {
-	// 简化实现，返回模拟数据
-	return NetworkMetrics{
-		InboundRate:  125 * 1024 * 1024,
-		OutboundRate: 80 * 1024 * 1024,
-		Connections:  150,
-	}, nil
-}
+	// P0-1（2026-12-11 重审）：原"简化实现"直接返回写死模拟值（125MB/s 等），
+	// 与真实流量无关。改为返回零值 + 明确错误，调用方按"未采集"处理，
+	// 不再把假值写进 agent_heartbeats。真实实现需走 nettop/ PF 接口，待补。
+	return NetworkMetrics{}, fmt.Errorf("getNetworkDarwin not implemented (was returning fake data)")
 
 // saveMetrics 保存指标到数据库
 func (c *Collector) saveMetrics(metrics *SystemMetrics) {

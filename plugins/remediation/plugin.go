@@ -155,7 +155,7 @@ func (p *RemediationPlugin) executeRemediation(a alert.Alert) {
 		stderr = "主机未关联凭据"
 		execErr = fmt.Errorf("no credential")
 	} else {
-		if err := cmdb.DecryptCredentialFields(p.core.Config.JWT.Secret, host.Credential); err != nil {
+		if err := cmdb.DecryptCredentialFields(p.core.Config.EncryptionKey, host.Credential); err != nil {
 			stdout = ""
 			stderr = "主机凭据解密失败"
 			execErr = err

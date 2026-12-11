@@ -55,7 +55,7 @@ func (p *TopologyPlugin) Migrate() error {
 }
 
 func (p *TopologyPlugin) RegisterRoutes(r *gin.RouterGroup) {
-	p.handler = NewTopologyHandler(p.core.DB, p.core.Config.JWT.Secret)
+	p.handler = NewTopologyHandler(p.core.DB, p.core.Config.EncryptionKey)
 
 	r.GET("/data", p.handler.GetTopology)
 	r.GET("/asset-relations", p.handler.GetAssetRelations)

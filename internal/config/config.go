@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,10 +15,14 @@ import (
 )
 
 type Config struct {
-	Server   ServerConfig            `mapstructure:"server"`
-	Database DatabaseConfig          `mapstructure:"database"`
-	JWT      JWTConfig               `mapstructure:"jwt"`
-	Plugins  map[string]PluginConfig `mapstructure:"plugins"`
+	Server        ServerConfig            `mapstructure:"server"`
+	Database      DatabaseConfig          `mapstructure:"database"`
+	JWT           JWTConfig               `mapstructure:"jwt"`
+	// P0-2（2026-12-11 重审）：凭据加密密钥与 JWT 签名密钥分离。
+	// 由 resolveEncryptionKey 填充（LAO_ENC_KEY > LAO_ENC_KEY_FILE > LAO_JWT_SECRET 兼容回退），
+	// 插件一律消费此字段做凭据加解密，禁止再取 JWT.Secret。
+	EncryptionKey string
+	Plugins       map[string]PluginConfig `mapstructure:"plugins"`
 }
 
 type ServerConfig struct {
@@ -25,14 +31,26 @@ type ServerConfig struct {
 	CORSOrigins []string `mapstructure:"cors_origins"`
 }
 
+type JWTConfig struct {
+	Secret      string `mapstructure:"secret"`
+	Expire      int    `mapstructure:"expire"` // hours
+	MinEntropy  int    `mapstructure:"min_entropy"` // minimum secret entropy in bytes
+}
+
+func (c *JWTConfig) Validate() error {
+	if c.MinEntropy <= 0 {
+		c.MinEntropy = 32
+	}
+	if len(c.Secret) < c.MinEntropy {
+		return fmt.Errorf("JWT secret length %d is below minimum entropy requirement %d", len(c.Secret), c.MinEntropy)
+	}
+	return nil
+}
+
 type DatabaseConfig struct {
 	Driver string `mapstructure:"driver"` // sqlite, mysql, postgres
 	DSN    string `mapstructure:"dsn"`
-}
-
-type JWTConfig struct {
-	Secret string `mapstructure:"secret"`
-	Expire int    `mapstructure:"expire"` // hours
+	Mode   string `mapstructure:"mode"` // primary, fallback
 }
 
 type PluginConfig struct {
@@ -72,6 +90,22 @@ func Load() (*Config, error) {
 	}
 	cfg.Server.CORSOrigins = resolveCORSOrigins(cfg.Server.CORSOrigins)
 	cfg.JWT.Secret = resolveJWTSecret(cfg.JWT.Secret, cfg.Database.DSN)
+	cfg.EncryptionKey = resolveEncryptionKey(cfg.JWT.Secret)
+	cfg.Database.DSN = resolveDatabaseDSN(cfg.Database.DSN)
+	cfg.Database.Mode = resolveDatabaseMode(cfg.Database.Mode)
+	_ = cfg.JWT.Validate()
+
+	if bearer := os.Getenv("LAO_MCP_BEARER"); bearer != "" {
+		if cfg.Plugins == nil {
+			cfg.Plugins = make(map[string]PluginConfig)
+		}
+		cfg.Plugins["security"] = PluginConfig{
+			Enabled: true,
+			Config: map[string]interface{}{
+				"bearer_token_env": bearer,
+			},
+		}
+	}
 
 	return &cfg, nil
 }
@@ -133,6 +167,28 @@ func isInsecureJWTSecret(secret string) bool {
 	}
 }
 
+// resolveEncryptionKey 解析凭据加密密钥（P0-2，2026-12-11 重审报告）。
+// 优先级：LAO_ENC_KEY > LAO_ENC_KEY_FILE > LAO_JWT_SECRET（兼容回退）。
+// 回退到 JWT secret 时打告警日志：轮换 JWT 密钥会导致存量密文不可解，应尽快设置独立 LAO_ENC_KEY。
+// 兼容性保证：回退链确保既有部署（用 JWT.Secret 加密的密文）可继续解密。
+func resolveEncryptionKey(jwtSecret string) string {
+	if v := strings.TrimSpace(os.Getenv("LAO_ENC_KEY")); v != "" {
+		return v
+	}
+	if f := strings.TrimSpace(os.Getenv("LAO_ENC_KEY_FILE")); f != "" {
+		if data, err := os.ReadFile(f); err == nil {
+			if v := strings.TrimSpace(string(data)); v != "" {
+				return v
+			}
+		} else {
+			log.Printf("[SECURITY][WARN] LAO_ENC_KEY_FILE %s unreadable: %v, falling back to JWT secret for encryption", f, err)
+		}
+	}
+	log.Printf("[SECURITY][WARN] LAO_ENC_KEY not set: credential encryption falls back to JWT signing secret. " +
+		"Rotate JWT secret will break decryption of stored credentials. Set an independent LAO_ENC_KEY (P0-2).")
+	return jwtSecret
+}
+
 func defaultJWTSecretFile(dsn string) string {
 	dsn = strings.TrimSpace(dsn)
 	if dsn == "" || strings.Contains(dsn, "@tcp(") {
@@ -192,4 +248,24 @@ func resolveCORSOrigins(origins []string) []string {
 		return []string{}
 	}
 	return resolved
+}
+
+func resolveDatabaseDSN(dsn string) string {
+	if v := strings.TrimSpace(os.Getenv("LAO_DATABASE_DSN")); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(os.Getenv("LAO_DATABASE_URL")); v != "" {
+		return v
+	}
+	return dsn
+}
+
+func resolveDatabaseMode(mode string) string {
+	if v := strings.TrimSpace(os.Getenv("LAO_DATABASE_MODE")); v != "" {
+		return v
+	}
+	if strings.TrimSpace(mode) == "" {
+		return "primary"
+	}
+	return mode
 }

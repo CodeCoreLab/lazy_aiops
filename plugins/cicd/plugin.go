@@ -38,7 +38,7 @@ func (p *CICDPlugin) Migrate() error {
 }
 
 func (p *CICDPlugin) RegisterRoutes(r *gin.RouterGroup) {
-	p.handler = NewCICDHandler(p.core.DB, p.core.Config.JWT.Secret)
+	p.handler = NewCICDHandler(p.core.DB, p.core.Config.EncryptionKey)
 
 	// Pipeline管理
 	r.GET("/credentials", p.handler.ListCredentials)

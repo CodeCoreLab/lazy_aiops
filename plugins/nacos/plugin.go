@@ -28,7 +28,7 @@ func (p *NacosPlugin) Description() string {
 func (p *NacosPlugin) Init(c *core.Core, cfg map[string]interface{}) error {
 	p.core = c
 	p.cfg = cfg
-	p.handler = NewNacosHandler(c.DB, nil, c.Config.JWT.Secret)
+	p.handler = NewNacosHandler(c.DB, nil, c.Config.EncryptionKey)
 	p.scheduler = NewScheduler(c.DB, p.handler)
 	p.handler.scheduler = p.scheduler
 	return nil

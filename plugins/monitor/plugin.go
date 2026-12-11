@@ -32,7 +32,7 @@ func (p *MonitorPlugin) Init(c *core.Core, cfg map[string]interface{}) error {
 
 	// Start collector
 	interval := time.Duration(15) * time.Second // 默认15秒
-	p.collector = NewCollector(c.DB, interval, c.Config.JWT.Secret)
+	p.collector = NewCollector(c.DB, interval, c.Config.EncryptionKey)
 	return nil
 }
 
@@ -62,7 +62,7 @@ func (p *MonitorPlugin) RegisterRoutes(g *gin.RouterGroup) {
 	if v, ok := p.cfg["agent_timeout"].(int); ok && v > 0 {
 		agentTimeout = time.Duration(v) * time.Second
 	}
-	h := NewMonitorHandler(p.core.DB, p.collector, promURL, pushURL, agentSecret, agentTimeout, p.core.Config.JWT.Secret)
+	h := NewMonitorHandler(p.core.DB, p.collector, promURL, pushURL, agentSecret, agentTimeout, p.core.Config.EncryptionKey)
 
 	// 域名监控
 	domains := g.Group("/domains")

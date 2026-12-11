@@ -83,7 +83,7 @@ func (p *TerminalPlugin) Migrate() error {
 }
 
 func (p *TerminalPlugin) RegisterRoutes(g *gin.RouterGroup) {
-	h := NewTerminalHandler(p.core.DB, p.core.Auth)
+	h := NewTerminalHandler(p.core.DB, p.core.Auth, p.core.Config.EncryptionKey)
 
 	// 会话管理
 	g.GET("/sessions", h.ListSessions)

@@ -41,7 +41,7 @@ func (p *ExecutorPlugin) Migrate() error {
 }
 
 func (p *ExecutorPlugin) RegisterRoutes(g *gin.RouterGroup) {
-	h := NewExecutorHandler(p.core.DB, p.core.Config.JWT.Secret)
+	h := NewExecutorHandler(p.core.DB, p.core.Config.EncryptionKey)
 
 	// 批量执行
 	g.POST("/execute", h.Execute)

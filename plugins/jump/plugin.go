@@ -42,7 +42,7 @@ func (p *JumpPlugin) Init(c *core.Core, cfg map[string]interface{}) error {
 func (p *JumpPlugin) Start() error {
 	secretKey := ""
 	if p.core != nil && p.core.Config != nil {
-		secretKey = p.core.Config.JWT.Secret
+		secretKey = p.core.Config.EncryptionKey
 	}
 	if p.handler == nil {
 		p.handler = NewJumpHandler(p.core.DB, secretKey)
@@ -103,7 +103,7 @@ func (p *JumpPlugin) Migrate() error {
 func (p *JumpPlugin) RegisterRoutes(r *gin.RouterGroup) {
 	secretKey := ""
 	if p.core != nil && p.core.Config != nil {
-		secretKey = p.core.Config.JWT.Secret
+		secretKey = p.core.Config.EncryptionKey
 	}
 	if p.handler == nil {
 		p.handler = NewJumpHandler(p.core.DB, secretKey)

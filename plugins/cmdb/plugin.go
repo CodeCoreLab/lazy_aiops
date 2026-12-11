@@ -38,7 +38,7 @@ func (p *CMDBPlugin) Init(c *core.Core, cfg map[string]interface{}) error {
 }
 
 func (p *CMDBPlugin) Start() error {
-	handler := NewHostHandler(p.core.DB, p.core.Config.JWT.Secret)
+	handler := NewHostHandler(p.core.DB, p.core.Config.EncryptionKey)
 	interval := p.statusSyncInterval()
 	p.statusTicker = time.NewTicker(interval)
 	p.stopCh = make(chan struct{})
@@ -126,7 +126,7 @@ func (p *CMDBPlugin) Migrate() error {
 }
 
 func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
-	h := NewHostHandler(p.core.DB, p.core.Config.JWT.Secret)
+	h := NewHostHandler(p.core.DB, p.core.Config.EncryptionKey)
 
 	// 主机管理
 	hosts := g.Group("/hosts")

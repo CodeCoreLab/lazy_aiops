@@ -1008,6 +1008,17 @@ func (h *DockerHandler) CreateVolume(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "name 参数错误"})
 		return
 	}
+	// F-20261201 修复：命令注入 —— 标识符白名单 + shellEscape（与 RemoveVolume 一致）
+	req.Name = strings.TrimSpace(req.Name)
+	req.Driver = strings.TrimSpace(req.Driver)
+	if !isSafeDockerIdentifier(req.Name) {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "非法 volume name"})
+		return
+	}
+	if req.Driver != "" && !isSafeDockerIdentifier(req.Driver) {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "非法 driver 参数"})
+		return
+	}
 	client, err := h.getClient(id)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": err.Error()})
@@ -1016,13 +1027,13 @@ func (h *DockerHandler) CreateVolume(c *gin.Context) {
 
 	var cmd strings.Builder
 	cmd.WriteString("docker volume create")
-	if strings.TrimSpace(req.Driver) != "" {
-		cmd.WriteString(fmt.Sprintf(" --driver %s", req.Driver))
+	if req.Driver != "" {
+		cmd.WriteString(fmt.Sprintf(" --driver %s", shellEscape(req.Driver)))
 	}
 	for k, v := range req.Labels {
-		cmd.WriteString(fmt.Sprintf(" --label %s=%s", k, v))
+		cmd.WriteString(fmt.Sprintf(" --label %s", shellEscape(fmt.Sprintf("%s=%s", k, v))))
 	}
-	cmd.WriteString(fmt.Sprintf(" %s", req.Name))
+	cmd.WriteString(fmt.Sprintf(" %s", shellEscape(req.Name)))
 
 	_, stderr, err := client.Execute(cmd.String())
 	if err != nil {
@@ -2745,8 +2756,11 @@ func (l *LocalExecutor) Execute(cmd string) (string, string, error) {
 
 // ================= Helper Functions =================
 
+// executorForHost 可在测试中替换以注入 mock 执行器（默认查库取真实执行器）
+var executorForHost = GetExecutorByHost
+
 func (h *DockerHandler) getClient(dockerHostID string) (CommandExecutor, error) {
-	return GetExecutorByHost(h.db, h.secretKey, dockerHostID)
+	return executorForHost(h.db, h.secretKey, dockerHostID)
 }
 
 // parseJSONList 解析Docker CLI返回的逐行JSON

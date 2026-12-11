@@ -32,7 +32,7 @@ var upgrader = websocket.Upgrader{
 type TerminalHandler struct {
 	db        *gorm.DB
 	auth      *core.AuthService
-	secretKey string // 凭据加密密钥（与 cmdb 一致取 Config.JWT.Secret）
+	secretKey string // 凭据加密密钥（与 cmdb 一致取 Config.EncryptionKey）
 	sessions  sync.Map // sessionID -> *SSHSession
 }
 

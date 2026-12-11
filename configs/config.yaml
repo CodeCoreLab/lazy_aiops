@@ -5,12 +5,24 @@ server:
     - "*"
 
 database:
+  mode: "primary"
   driver: "mysql"
-  dsn: "root:lazyops_mysql_2026!@tcp(127.0.0.1:3306)/lazy_aiops?charset=utf8mb4&parseTime=True&loc=Local"
+  dsn: ""
+  # 实际 DSN 请通过环境变量注入，例如 LAO_DATABASE_DSN / LAO_DATABASE_DRIVER
 
 jwt:
-  secret: "lazy-auto-ops-secret-change-me-in-production"
+  secret: ""
   expire: 24
+  # 实际 secret 请通过环境变量注入，例如 LAO_JWT_SECRET 或 LAO_JWT_SECRET_FILE
+
+# P0-2（2026-12-11 重审）：凭据加密密钥与 JWT 签名密钥分离。
+# 优先级：LAO_ENC_KEY > LAO_ENC_KEY_FILE > LAO_JWT_SECRET（兼容回退，回退时启动打告警日志）。
+# 轮换 JWT 密钥前必须先设置独立 LAO_ENC_KEY，否则存量 CMDB/监控等加密凭据将不可解密。
+# encryption:
+#   enc_key: ""   # 或环境变量 LAO_ENC_KEY
+
+security:
+  bearer_token_env: "LAO_MCP_BEARER"
 
 plugins:
   # 运营大盘

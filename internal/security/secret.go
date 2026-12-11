@@ -7,7 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
+	"os"
 	"strings"
 )
 
@@ -74,4 +76,20 @@ func Decrypt(secretKey, scope, value string) (string, error) {
 func deriveKey(secretKey, scope string) []byte {
 	sum := sha256.Sum256([]byte("lazy-aiops:" + strings.TrimSpace(scope) + ":" + strings.TrimSpace(secretKey)))
 	return sum[:]
+}
+
+// LoadEncryptedSecret 从环境变量加载密钥，支持 enc:v1: 加密值自动解密。
+func LoadEncryptedSecret(envKey, plainDefault string) (string, error) {
+	raw := strings.TrimSpace(os.Getenv(envKey))
+	if raw == "" {
+		return plainDefault, nil
+	}
+	if strings.HasPrefix(raw, encryptedSecretPrefix) {
+		master := strings.TrimSpace(os.Getenv("LAO_SECRET_KEY"))
+		if master == "" {
+			return "", fmt.Errorf("env %s is encrypted but LAO_SECRET_KEY is empty", envKey)
+		}
+		return Decrypt(master, envKey, raw)
+	}
+	return raw, nil
 }

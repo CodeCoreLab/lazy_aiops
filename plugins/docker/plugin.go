@@ -36,7 +36,7 @@ func (p *DockerPlugin) Init(c *core.Core, cfg map[string]interface{}) error {
 }
 
 func (p *DockerPlugin) Start() error {
-	handler := NewDockerHandler(p.core.DB, p.core.Auth, p.core.Config.JWT.Secret)
+	handler := NewDockerHandler(p.core.DB, p.core.Auth, p.core.Config.EncryptionKey)
 	interval := p.statusSyncInterval()
 	p.statusTicker = time.NewTicker(interval)
 	p.stopCh = make(chan struct{})
@@ -114,7 +114,7 @@ func (p *DockerPlugin) Migrate() error {
 }
 
 func (p *DockerPlugin) RegisterRoutes(g *gin.RouterGroup) {
-	h := NewDockerHandler(p.core.DB, p.core.Auth, p.core.Config.JWT.Secret)
+	h := NewDockerHandler(p.core.DB, p.core.Auth, p.core.Config.EncryptionKey)
 	g.GET("/hosts", h.ListHosts)
 	g.POST("/hosts", h.AddHost)
 	g.POST("/hosts/sync", h.SyncHosts) // 全局同步
