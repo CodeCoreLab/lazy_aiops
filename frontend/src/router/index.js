@@ -12,6 +12,9 @@ const routes = [
     name: 'Forbidden',
     component: () => import('@/views/error/403.vue')
   },
+  // P1-NG1 修复（2026-12-11）：useAIChat.js:26 与 GlobalSearch quickLinks 跳 /ai，
+  // 路由表原本无此路径 → 落 404/403，跨页 AI 上下文链断裂。重定向到 AI 助手页。
+  { path: '/ai', redirect: '/ai/assistant' },
   {
     path: '/',
     component: Layout,
@@ -158,7 +161,9 @@ const hasPerm = (code) => {
       if (Array.isArray(perms) && perms.includes(parts.join(':'))) return true
     }
   } catch (e) {
-    return true
+    // P2-NG1 修复（2026-12-11）：catch 返回 true = fail-open，权限解析异常时全放行。
+    // 与 layout/index.vue:281-297 的 fail-closed 语义对齐：异常一律拒绝。
+    return false
   }
   return false
 }

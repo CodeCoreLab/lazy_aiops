@@ -60,25 +60,25 @@
           <span style="display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #6366f1; box-shadow: 0 0 10px #6366f1;"></span>
           <span style="font-weight: 700; font-size: 16px; color: var(--el-text-color-primary);">SRE SLA 运维质量与故障 MTTR / MTTD 效率看板</span>
         </div>
-        <el-tag effect="dark" type="success" style="font-weight: 600;">系统月度 SLA 达成率: {{ slaStats.availability_pct || '99.99%' }}</el-tag>
+        <el-tag effect="dark" :type="slaStats.availability_pct ? 'success' : 'info'" style="font-weight: 600;">系统月度 SLA 达成率: {{ slaStats.availability_pct || '暂无数据' }}</el-tag>
       </div>
       <el-row :gutter="16">
         <el-col :xs="12" :sm="6">
           <div style="background: var(--tblr-tertiary-bg); padding: 14px 16px; border-radius: var(--tblr-border-radius);">
             <div style="font-size: 12px; color: var(--el-text-color-secondary); font-weight: 500;">MTTD (平均检测耗时)</div>
-            <div style="font-size: 24px; font-weight: 800; color: #0284c7; margin-top: 4px;">{{ slaStats.mttd_seconds || 42 }} <span style="font-size: 12px; font-weight: 500;">秒</span></div>
+            <div style="font-size: 24px; font-weight: 800; color: #0284c7; margin-top: 4px;">{{ slaStats.mttd_seconds || '暂无数据' }} <span v-if="slaStats.mttd_seconds" style="font-size: 12px; font-weight: 500;">秒</span></div>
           </div>
         </el-col>
         <el-col :xs="12" :sm="6">
           <div style="background: var(--tblr-tertiary-bg); padding: 14px 16px; border-radius: var(--tblr-border-radius);">
             <div style="font-size: 12px; color: var(--el-text-color-secondary); font-weight: 500;">MTTR (平均恢复耗时)</div>
-            <div style="font-size: 24px; font-weight: 800; color: #10b981; margin-top: 4px;">{{ slaStats.mttr_minutes || 3.8 }} <span style="font-size: 12px; font-weight: 500;">分钟</span></div>
+            <div style="font-size: 24px; font-weight: 800; color: #10b981; margin-top: 4px;">{{ slaStats.mttr_minutes || '暂无数据' }} <span v-if="slaStats.mttr_minutes" style="font-size: 12px; font-weight: 500;">分钟</span></div>
           </div>
         </el-col>
         <el-col :xs="12" :sm="6">
           <div style="background: var(--tblr-tertiary-bg); padding: 14px 16px; border-radius: var(--tblr-border-radius);">
             <div style="font-size: 12px; color: var(--el-text-color-secondary); font-weight: 500;">近30天事件总数</div>
-            <div style="font-size: 24px; font-weight: 800; color: #f59e0b; margin-top: 4px;">{{ slaStats.total_incidents_30d || 12 }} <span style="font-size: 12px; font-weight: 500;">起</span></div>
+            <div style="font-size: 24px; font-weight: 800; color: #f59e0b; margin-top: 4px;">{{ slaStats.total_incidents_30d || '暂无数据' }} <span v-if="slaStats.total_incidents_30d" style="font-size: 12px; font-weight: 500;">起</span></div>
           </div>
         </el-col>
         <el-col :xs="12" :sm="6">
@@ -362,11 +362,13 @@ let timer = null
 const summary = reactive({ hostOnline:0, hostOffline:0, hostStale:0, k8sTotal:0, dockerTotal:0, dockerOnline:0, dockerOffline:0, alertOpen:0 })
 const metrics = reactive({ cpu:0, memory:0, disk:0 })
 
+// P1-NG6 修复（2026-12-11）：默认值即假值。无数据时显示"暂无数据"，
+// 禁止用 99.99%/3.8/42 这类"真实感"常量伪装 SLA。
 const slaStats = ref({
-  mttd_seconds: 42,
-  mttr_minutes: 3.8,
-  availability_pct: '99.99%',
-  total_incidents_30d: 12
+  mttd_seconds: 0,
+  mttr_minutes: 0,
+  availability_pct: '',
+  total_incidents_30d: 0
 })
 
 const fetchSLAStats = async () => {

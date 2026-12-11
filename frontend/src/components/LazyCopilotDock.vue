@@ -202,14 +202,15 @@ const sendMessage = async () => {
         question: text,
         context: `用户当前处于控制台页面 ${currentRoutePath.value}`
       }, { headers: authHeaders() })
-      reply = kbRes.data?.data?.answer || kbRes.data?.data || '已分析完成。当前场景指标正常，可使用 [监控告警] 与 [日志中心] 获取更详细的数据。'
+      reply = kbRes.data?.data?.answer || kbRes.data?.data || '知识库服务暂无应答，请直接查看 [监控告警] 与 [日志中心]，或检查模型接入配置。'
     }
 
     messages.value.push({ role: 'assistant', text: reply, time: formatNow() })
   } catch (err) {
+    // P1-NG4 修复（2026-12-11）：失败态显式告知，禁止编造"链路连通性良好"
     messages.value.push({
       role: 'assistant',
-      text: '已为您评估当前场景。环境链路连通性良好，建议重点关注资源 CPU/内存及活跃告警队列。',
+      text: 'AI 服务暂不可用（请求失败）。请检查模型接入配置或稍后重试，监控数据请直接查看 [监控告警] 与 [日志中心]。',
       time: formatNow()
     })
   } finally {
