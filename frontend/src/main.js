@@ -32,13 +32,18 @@ axios.interceptors.response.use(
     return response
   },
   (error) => {
-    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+    const status = error.response && error.response.status
+    if (status === 401) {
+      // 仅 401 才视为登录失效：清 token 并跳登录页
       const currentPath = window.location.pathname
       if (currentPath !== '/login') {
         localStorage.clear()
         router.push('/login')
         ElMessage.error('登录状态已失效，请重新登录')
       }
+    } else if (status === 403) {
+      // 403 是权限不足（RBAC 越权），只提示，不登出
+      ElMessage.error('无权限访问')
     }
     return Promise.reject(error)
   }
@@ -55,41 +60,42 @@ app.use(createPinia())
 app.use(router)
 app.use(ElementPlus)
 
-app.config.errorHandler = (err, instance, info) => {
-  console.error('[VueError]', info, err)
+// 浏览器错误上报（P2-20 后端已移入认证组，需携带 token）
+function reportBrowserError (payload) {
+  const token = localStorage.getItem('token')
   fetch('/api/v1/debug/error', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: `[VueError] info: ${info}, err: ${err?.message || err}`,
-      stack: err?.stack || '',
-      url: window.location.href
-    })
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+    },
+    body: JSON.stringify(payload)
+  })
+}
+
+app.config.errorHandler = (err, instance, info) => {
+  console.error('[VueError]', info, err)
+  reportBrowserError({
+    message: `[VueError] info: ${info}, err: ${err?.message || err}`,
+    stack: err?.stack || '',
+    url: window.location.href
   })
 }
 
 window.addEventListener('error', (event) => {
-  fetch('/api/v1/debug/error', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: event.message,
-      stack: event.error?.stack || '',
-      url: window.location.href
-    })
+  reportBrowserError({
+    message: event.message,
+    stack: event.error?.stack || '',
+    url: window.location.href
   })
 })
 
 router.onError((err) => {
   console.error('[RouterError]', err)
-  fetch('/api/v1/debug/error', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: `[RouterError] ${err?.message || err}`,
-      stack: err?.stack || '',
-      url: window.location.href
-    })
+  reportBrowserError({
+    message: `[RouterError] ${err?.message || err}`,
+    stack: err?.stack || '',
+    url: window.location.href
   })
   const msg = (err && err.message) || ''
   if (msg.includes('Failed to fetch') || msg.includes('Loading chunk')) {

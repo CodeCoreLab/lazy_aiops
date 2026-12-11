@@ -28,6 +28,8 @@ go.work
 # Secrets and Local Configs
 configs/config.local.yaml
 .env
+*.bak.*
+config*.yaml.bak*
 
 # Temporary
 tmp/

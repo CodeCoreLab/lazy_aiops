@@ -1,7 +1,7 @@
 package alert
 
 import (
-	"crypto/md5"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -67,6 +67,16 @@ func (a *Aggregator) Process(alert *Alert) (*Alert, bool) {
 	// 生成聚合键
 	alert.GroupKey = a.generateGroupKey(alert)
 
+	// 持久化判重（P1-57）：同 fingerprint 的在途告警已在库（含重启前写入的）时
+	// 只累计计数、不重复通知 —— 不能只信内存 map，服务重启后 map 清零会重复推送
+	var persisted Alert
+	if err := a.db.Where("fingerprint = ? AND status = ?", alert.Fingerprint, 0).
+		Order("created_at DESC").First(&persisted).Error; err == nil {
+		persisted.Count++
+		a.db.Model(&persisted).Update("count", persisted.Count)
+		return &persisted, false // 不需要发送通知
+	}
+
 	// 查找现有聚合组
 	group, exists := a.groups[alert.GroupKey]
 	if !exists {
@@ -76,6 +86,13 @@ func (a *Aggregator) Process(alert *Alert) (*Alert, bool) {
 			Alerts:    make([]*Alert, 0),
 			FirstSeen: time.Now(),
 			Count:     0,
+		}
+		// P1-57：从库恢复 Notified/LastNotifiedAt，重启后聚合窗口进度不丢失
+		var lastNotified Alert
+		if err := a.db.Where("group_key = ? AND notified_at IS NOT NULL", alert.GroupKey).
+			Order("notified_at DESC").First(&lastNotified).Error; err == nil && lastNotified.NotifiedAt != nil {
+			group.Notified = true
+			group.FirstSeen = *lastNotified.NotifiedAt
 		}
 		a.groups[alert.GroupKey] = group
 	}
@@ -109,6 +126,12 @@ func (a *Aggregator) Process(alert *Alert) (*Alert, bool) {
 		// 超过聚合窗口，发送聚合通知
 		shouldNotify = true
 		group.FirstSeen = time.Now()
+	}
+	if shouldNotify {
+		// P1-57：NotifiedAt 落库，供重启后恢复 Notified 状态
+		now := time.Now()
+		alert.NotifiedAt = &now
+		a.db.Model(alert).Update("notified_at", now)
 	}
 
 	return alert, shouldNotify
@@ -214,8 +237,13 @@ func (a *Aggregator) Cleanup() {
 }
 
 func (a *Aggregator) generateFingerprint(alert *Alert) string {
-	data := fmt.Sprintf("%s|%s|%s|%s", alert.RuleID, alert.Target, alert.Metric, alert.Severity)
-	hash := md5.Sum([]byte(data))
+	data := fmt.Sprintf("v2:%s|%s|%s|%s", alert.RuleID, alert.Target, alert.Metric, alert.Severity)
+	hash := sha256.Sum256([]byte(data))
+	return hex.EncodeToString(hash[:])
+}
+
+func (a *Aggregator) hashSHA256(data string) string {
+	hash := sha256.Sum256([]byte(data))
 	return hex.EncodeToString(hash[:])
 }
 

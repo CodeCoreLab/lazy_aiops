@@ -26,6 +26,7 @@ type Server struct {
 	workspacePresetInitMu   sync.Mutex
 	workspacePresetInitDone bool
 	loginLimiter            *ipLimiter
+	debugErrLimiter         *ipLimiter
 }
 
 func NewServer(cfg *config.Config, c *core.Core, pm *plugin.Manager) *Server {
@@ -38,7 +39,8 @@ func NewServer(cfg *config.Config, c *core.Core, pm *plugin.Manager) *Server {
 		core:         c,
 		pm:           pm,
 		engine:       engine,
-		loginLimiter: newIPLimiter(1*time.Minute, 10),
+		loginLimiter:    newIPLimiter(1*time.Minute, 10),
+		debugErrLimiter: newIPLimiter(1*time.Minute, 30),
 	}
 }
 
@@ -98,20 +100,46 @@ func (s *Server) setupRoutes() {
 
 	// 健康检查
 	s.engine.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		c.JSON(http.StatusOK, gin.H{
+			"status": "ok",
+			"service": "lazy-auto-ops",
+			"database": gin.H{
+				"driver": s.config.Database.Driver,
+				"reachable": s.core != nil && s.core.DB != nil,
+			},
+			"plugins": gin.H{
+				"loaded_count": len(s.pm.GetLoadedPlugins()),
+			},
+		})
 	})
 
-	// 浏览器错误日志上报
-	s.engine.POST("/api/v1/debug/error", func(c *gin.Context) {
-		var req struct {
-			Message string `json:"message"`
-			Stack   string `json:"stack"`
-			URL     string `json:"url"`
+	s.engine.GET("/readyz", func(c *gin.Context) {
+		dbReady := false
+		if s.core != nil && s.core.DB != nil {
+			if sqlDB, err := s.core.DB.DB(); err == nil {
+				dbReady = sqlDB.Ping() == nil
+			}
 		}
-		if err := c.ShouldBindJSON(&req); err == nil {
-			log.Printf("[BROWSER_ERROR] Msg: %s, Stack: %s, URL: %s", req.Message, req.Stack, req.URL)
+		pluginsReady := len(s.pm.GetLoadedPlugins()) > 0
+		ready := dbReady && pluginsReady
+		status := "ready"
+		if !ready {
+			status = "not_ready"
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		c.JSON(http.StatusOK, gin.H{
+			"ready": ready,
+			"status": status,
+			"checks": gin.H{
+				"database": gin.H{
+					"reachable": dbReady,
+					"driver":    s.config.Database.Driver,
+				},
+				"plugins": gin.H{
+					"loaded_count": len(s.pm.GetLoadedPlugins()),
+					"ready":        pluginsReady,
+				},
+			},
+		})
 	})
 
 	// API v1
@@ -129,6 +157,20 @@ func (s *Server) setupRoutes() {
 		RBACMiddleware(s.core.DB),
 	)
 	s.setupAuthRoutes(auth)
+
+	// 浏览器错误日志上报（P2-20：移入认证组，加限速与长度截断/换行过滤）
+	auth.POST("/debug/error", s.debugErrLimiter.limitMiddleware(), func(c *gin.Context) {
+		var req struct {
+			Message string `json:"message"`
+			Stack   string `json:"stack"`
+			URL     string `json:"url"`
+		}
+		if err := c.ShouldBindJSON(&req); err == nil {
+			log.Printf("[BROWSER_ERROR] Msg: %s, Stack: %s, URL: %s",
+				sanitizeLogField(req.Message), sanitizeLogField(req.Stack), sanitizeLogField(req.URL))
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
 
 	// 注册插件路由
 	for _, p := range s.pm.GetLoadedPlugins() {
@@ -231,6 +273,17 @@ func (s *Server) setupAuthRoutes(g *gin.RouterGroup) {
 
 	// 工作台模板
 	s.setupWorkspacePresetRoutes(g)
+}
+
+// sanitizeLogField 去除换行并截断长度，防止日志注入与无限膨胀（P2-20）
+func sanitizeLogField(s string) string {
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	const maxLen = 512
+	if len(s) > maxLen {
+		s = s[:maxLen] + "...(truncated)"
+	}
+	return s
 }
 
 func (s *Server) recordLoginLog(c *gin.Context, username string, status int, message string) {

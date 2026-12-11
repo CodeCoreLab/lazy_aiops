@@ -12,35 +12,37 @@ import (
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/ai"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/alert"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/ansible"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/application"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/cicd"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/cmdb"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/cost"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/dashboard"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/docker"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/domain"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/executor"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/firewall"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/gitops"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/jump"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/k8s"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/knowledge"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/log"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/monitor"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/nacos"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/notify"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/oncall"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/orchestrator"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/rbac"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/remediation"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/sqlaudit"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/system"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/task"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/terminal"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/topology"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/workflow"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/workorder"
+
+	// 扩展插件（默认编译，运行时按配置启用）
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/application"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/cicd"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/cost"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/docker"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/gitops"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/k8s"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/knowledge"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/nacos"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/remediation"
 	_ "github.com/lazyautoops/lazy-auto-ops/plugins/sre"
-	_ "github.com/lazyautoops/lazy-auto-ops/plugins/log"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/topology"
+	_ "github.com/lazyautoops/lazy-auto-ops/plugins/workorder"
 )
 
 func main() {
@@ -48,6 +50,9 @@ func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("加载配置失败: %v", err)
+	}
+	if len(cfg.JWT.Secret) < 32 {
+		log.Fatalf("启动失败：JWT secret 长度 %d 低于最小安全要求 32 字节，请设置 LAO_JWT_SECRET 或 LAO_JWT_SECRET_FILE", len(cfg.JWT.Secret))
 	}
 
 	// 初始化核心模块

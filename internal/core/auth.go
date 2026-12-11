@@ -25,6 +25,7 @@ type Claims struct {
 	Username            string `json:"username"`
 	RoleCode            string `json:"role_code"`
 	ForcePasswordChange bool   `json:"force_password_change"`
+	JTI                 string `json:"jti"`
 	jwt.RegisteredClaims
 }
 
@@ -146,6 +147,7 @@ func (s *AuthService) GenerateToken(userID, username, roleCode string, mustChang
 		Username:            username,
 		RoleCode:            roleCode,
 		ForcePasswordChange: mustChangePassword,
+		JTI:                 newJTI(),
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(expire),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -241,4 +243,12 @@ func isTruthy(raw string) bool {
 	default:
 		return false
 	}
+}
+
+func newJTI() string {
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(raw)
 }

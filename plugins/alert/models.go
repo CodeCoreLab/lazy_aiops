@@ -65,6 +65,8 @@ type Alert struct {
 	Count       int    `gorm:"default:1" json:"count"`          // 聚合计数
 	Labels      string `gorm:"type:text" json:"labels"`         // 标签JSON
 	Annotations string `gorm:"type:text" json:"annotations"`    // 注解JSON
+	// 通知去重（P1-57：Notified 状态落库，重启后不重复推送）
+	NotifiedAt *time.Time `gorm:"index" json:"notified_at"`
 	// 闭环联动
 	WorkOrderID         string     `gorm:"size:36;index" json:"work_order_id"`
 	WorkflowID          string     `gorm:"size:36;index" json:"workflow_id"`

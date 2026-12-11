@@ -75,6 +75,18 @@ func sendToChannel(db *gorm.DB, channel *NotifyChannel, title, content, receiver
 	if channel == nil {
 		return fmt.Errorf("通知渠道不存在")
 	}
+	// 幂等键 source+sourceID（P1-57）：同一事件对同一渠道已成功发送过则不再重复推送，
+	// 防止重启/多副本场景下重复通知
+	if source != "" && sourceID != "" {
+		var sent int64
+		db.Model(&NotifyRecord{}).
+			Where("channel_id = ? AND source = ? AND source_id = ? AND status = 1",
+				channel.ID, source, sourceID).
+			Count(&sent)
+		if sent > 0 {
+			return nil
+		}
+	}
 	sender := NewSender()
 	record := NotifyRecord{
 		ChannelID:   channel.ID,
@@ -90,9 +102,12 @@ func sendToChannel(db *gorm.DB, channel *NotifyChannel, title, content, receiver
 	_ = db.Create(&record).Error
 
 	if err := sender.Send(channel, title, content, receiver); err != nil {
+		// P1-58：失败不置终态，落入重试表（status=0 待发送 + retry_count），
+		// 供后续重放；直接置 status=2 会让通知永久丢失
 		_ = db.Model(&record).Updates(map[string]interface{}{
-			"status":    2,
-			"error_msg": err.Error(),
+			"status":      0,
+			"error_msg":   err.Error(),
+			"retry_count": gorm.Expr("retry_count + 1"),
 		}).Error
 		return err
 	}
