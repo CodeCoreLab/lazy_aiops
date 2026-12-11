@@ -565,7 +565,7 @@
           </el-col>
         </el-row>
         <el-form-item label="API Key">
-          <el-input v-model="configForm.api_key" type="password" show-password :placeholder="configEditing ? '已加载当前 API Key，可直接修改' : '请输入 API Key'" />
+          <el-input v-model="configForm.api_key" type="password" show-password :placeholder="configEditing ? '留空则不修改当前 API Key' : '请输入 API Key'" />
         </el-form-item>
         <el-form-item label="附加请求头">
           <el-input
@@ -1409,7 +1409,8 @@ const openConfigDialog = async (row) => {
         configForm.base_url = data.base_url || ''
         configForm.model = data.model || 'gpt-3.5-turbo'
         configForm.auth_type = data.auth_type || 'bearer'
-        configForm.api_key = data.api_key || ''
+        // P1-NG2: 后端不再回传明文 api_key，编辑时留空 = 不修改
+        configForm.api_key = ''
         configForm.timeout_second = Number(data.timeout_second || 60)
         configForm.extra_headers = data.extra_headers || '{}'
         configForm.description = data.description || ''
@@ -1454,7 +1455,7 @@ const saveConfig = async () => {
       base_url: configForm.base_url.trim(),
       model: configForm.model.trim(),
       auth_type: configForm.auth_type,
-      api_key: configForm.api_key || '',
+      api_key: (configEditing.value && !configForm.api_key) ? undefined : (configForm.api_key || ''),
       timeout_second: Number(configForm.timeout_second || 60),
       extra_headers: headersPayload,
       description: configForm.description

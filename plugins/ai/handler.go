@@ -294,6 +294,7 @@ func (h *AIHandler) ListProviderConfigs(c *gin.Context) {
 }
 
 // GetProviderConfig 获取模型配置详情（用于编辑）
+// P1-NG2: api_key 只回掩码，明文永不出库；前端留空即「不修改」
 func (h *AIHandler) GetProviderConfig(c *gin.Context) {
 	id := c.Param("id")
 	var cfg AIProviderConfig
@@ -301,6 +302,7 @@ func (h *AIHandler) GetProviderConfig(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "配置不存在"})
 		return
 	}
+	cfg.APIKey = ""
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": cfg})
 }
 
