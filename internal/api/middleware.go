@@ -90,7 +90,9 @@ func AuthMiddleware(auth *core.AuthService) gin.HandlerFunc {
 		if claims.ExpiresAt != nil {
 			remaining := time.Until(claims.ExpiresAt.Time)
 			if remaining < 12*time.Hour {
-				if u, uerr := auth.GetUserByID(claims.UserID); uerr != nil || u == nil || u.Status != 1 {
+				// u 提升作用域：批次1写法里 u 仅在 if 初始化块可见，下方 if u.Role 编译不过（CI 48797632191 实证）
+				u, uerr := auth.GetUserByID(claims.UserID)
+				if uerr != nil || u == nil || u.Status != 1 {
 					// fail-closed：用户不存在/已禁用 → 直接拒绝，不再续期
 					c.JSON(401, gin.H{"code": 401, "message": "用户已被禁用或不存在"})
 					c.Abort()

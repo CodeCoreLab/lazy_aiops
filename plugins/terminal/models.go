@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lazyautoops/lazy-auto-ops/internal/security"
 	"gorm.io/gorm"
 )
 
@@ -48,4 +49,42 @@ type TerminalRecord struct {
 	Operator  string `gorm:"size:64" json:"operator"`
 	Duration  int    `json:"duration"`                  // 时长(秒)
 	Data      string `gorm:"type:longtext" json:"data"` // 录像数据JSON
+}
+
+// F-20261201 修复：终端凭据加密存储（明文库风险），与 cmdb EncryptCredentialFields 同模式。
+// enc:v1: 前缀识别；旧明文值（无前缀）解密直通，兼容存量数据。
+
+const (
+	scopeSessionPassword   = "terminal.session.password"
+	scopeSessionPrivateKey = "terminal.session.private_key"
+)
+
+// EncryptSessionSecrets 加密 Password/PrivateKey（幂等：已是密文则跳过）
+func EncryptSessionSecrets(secretKey string, s *TerminalSession) error {
+	if s == nil {
+		return nil
+	}
+	var err error
+	if s.Password, err = security.Encrypt(secretKey, scopeSessionPassword, s.Password); err != nil {
+		return err
+	}
+	if s.PrivateKey, err = security.Encrypt(secretKey, scopeSessionPrivateKey, s.PrivateKey); err != nil {
+		return err
+	}
+	return nil
+}
+
+// DecryptSessionSecrets 解密 Password/PrivateKey（无 enc:v1: 前缀的旧明文直通）
+func DecryptSessionSecrets(secretKey string, s *TerminalSession) error {
+	if s == nil {
+		return nil
+	}
+	var err error
+	if s.Password, err = security.Decrypt(secretKey, scopeSessionPassword, s.Password); err != nil {
+		return err
+	}
+	if s.PrivateKey, err = security.Decrypt(secretKey, scopeSessionPrivateKey, s.PrivateKey); err != nil {
+		return err
+	}
+	return nil
 }

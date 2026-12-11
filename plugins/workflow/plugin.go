@@ -83,7 +83,7 @@ func (p *WorkflowPlugin) triggerScheduled(workflowID string) {
 	if err := db.First(&wf, "id = ?", workflowID).Error; err != nil {
 		return
 	}
-	if wf.Status != 1 {
+	if !wf.Enabled {
 		return
 	}
 	if _, err := p.engine.Execute(&wf, map[string]interface{}{}, "schedule"); err != nil {
