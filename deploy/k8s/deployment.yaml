@@ -79,7 +79,7 @@ data:
 
     database:
       driver: "sqlite"
-      dsn: "data/lazy-auto-ops.db"
+      dsn: ""  # 通过环境变量 LAO_DATABASE_DSN 注入
 
     jwt:
       secret: "lazy-auto-ops-secret-change-me-in-production"
