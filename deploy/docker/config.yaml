@@ -1,8 +1,8 @@
 server:
   port: "8080"
-  mode: "debug"
+  mode: "release"
   cors_origins:
-    - "*"
+    []
 
 database:
   driver: "sqlite"

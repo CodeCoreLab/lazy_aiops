@@ -1,8 +1,10 @@
 server:
   port: "8080"
-  mode: "debug"
+  # 安全默认（2026-12-22 审计 C-03）：release + CORS 白名单为空（仅同源）。
+  # 需要跨源时改为显式列出，例如 - "https://ops.example.internal"，禁止 "*"
+  mode: "release"
   cors_origins:
-    - "*"
+    []
 
 database:
   mode: "primary"

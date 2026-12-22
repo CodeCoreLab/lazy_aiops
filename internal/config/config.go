@@ -2,9 +2,7 @@ package config
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"log"
 	"os"
@@ -89,11 +87,17 @@ func Load() (*Config, error) {
 		cfg.Server.Port = port
 	}
 	cfg.Server.CORSOrigins = resolveCORSOrigins(cfg.Server.CORSOrigins)
-	cfg.JWT.Secret = resolveJWTSecret(cfg.JWT.Secret, cfg.Database.DSN)
+	jwtSecret, err := resolveJWTSecret(cfg.JWT.Secret, cfg.Database.DSN)
+	if err != nil {
+		return nil, err
+	}
+	cfg.JWT.Secret = jwtSecret
 	cfg.EncryptionKey = resolveEncryptionKey(cfg.JWT.Secret)
 	cfg.Database.DSN = resolveDatabaseDSN(cfg.Database.DSN)
 	cfg.Database.Mode = resolveDatabaseMode(cfg.Database.Mode)
-	_ = cfg.JWT.Validate()
+	if err := cfg.JWT.Validate(); err != nil {
+		return nil, fmt.Errorf("JWT 配置校验失败: %w", err)
+	}
 
 	if bearer := os.Getenv("LAO_MCP_BEARER"); bearer != "" {
 		if cfg.Plugins == nil {
@@ -112,8 +116,10 @@ func Load() (*Config, error) {
 
 func setDefaults() {
 	viper.SetDefault("server.port", "8080")
-	viper.SetDefault("server.mode", "debug")
-	viper.SetDefault("server.cors_origins", []string{"*"})
+	// 安全默认（2026-12-22 审计 C-03）：默认 release；CORS 默认白名单为空（仅同源），
+	// 需要跨源时通过 LAO_SERVER_CORS_ORIGINS 或 server.cors_origins 显式列出。
+	viper.SetDefault("server.mode", "release")
+	viper.SetDefault("server.cors_origins", []string{})
 	viper.SetDefault("database.driver", "sqlite")
 	viper.SetDefault("database.dsn", "data/lazy-auto-ops.db")
 	viper.SetDefault("jwt.expire", 24)
@@ -128,30 +134,35 @@ func setDefaults() {
 	viper.SetDefault("plugins.system.enabled", true)
 }
 
-func resolveJWTSecret(rawSecret, dsn string) string {
+// resolveJWTSecret 解析 JWT 签名密钥（2026-12-22 审计 C-02：去掉基于 DSN 的可推导兜底值）。
+// 优先级：LAO_JWT_SECRET > 配置文件 jwt.secret > LAO_JWT_SECRET_FILE > DSN 同目录 .jwt_secret（仅 sqlite）。
+// 全部缺失时返回错误，调用方必须拒绝启动。
+func resolveJWTSecret(rawSecret, dsn string) (string, error) {
 	if envSecret := strings.TrimSpace(os.Getenv("LAO_JWT_SECRET")); envSecret != "" {
-		return envSecret
+		return envSecret, nil
 	}
 
 	secret := strings.TrimSpace(rawSecret)
 	if !isInsecureJWTSecret(secret) {
-		return secret
+		return secret, nil
 	}
 
 	if secretFile := strings.TrimSpace(os.Getenv("LAO_JWT_SECRET_FILE")); secretFile != "" {
-		if loaded, err := loadOrCreateSecretFile(secretFile); err == nil {
-			return loaded
+		loaded, err := loadOrCreateSecretFile(secretFile)
+		if err != nil {
+			return "", fmt.Errorf("LAO_JWT_SECRET_FILE 指向 %s 但无法读取或创建: %w", secretFile, err)
 		}
+		return loaded, nil
 	}
 
 	if secretFile := defaultJWTSecretFile(dsn); secretFile != "" {
 		if loaded, err := loadOrCreateSecretFile(secretFile); err == nil {
-			return loaded
+			return loaded, nil
 		}
 	}
 
-	sum := sha256.Sum256([]byte("lazy-auto-ops-jwt:" + strings.TrimSpace(dsn)))
-	return hex.EncodeToString(sum[:])
+	return "", fmt.Errorf("JWT secret 未配置：请设置环境变量 LAO_JWT_SECRET（≥32 字节随机值）或 LAO_JWT_SECRET_FILE；" +
+		"拒绝使用可推导的默认密钥启动")
 }
 
 func isInsecureJWTSecret(secret string) bool {

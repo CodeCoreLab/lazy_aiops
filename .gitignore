@@ -44,3 +44,6 @@ check_skills_linux
 
 # Vendor (confirm before committing)
 vendor/
+
+# 2026-12-22 安全修复回滚备份与归档
+_archive/
